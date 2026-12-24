@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { MessagesSquare, Send, LogIn, LogOut, Reply, Trash2, Loader2, RefreshCw, User, X } from "lucide-react";
+import { MessagesSquare, Send, LogIn, LogOut, Reply, Trash2, Loader2, RefreshCw, User, X, ChevronLeft, ChevronRight } from "lucide-react";
 import { apiUrl } from "./dataSource";
 
 type Mesej = { id: string; pid: string; nama: string; gambar: string; bidang: string; teks: string; masa: string };
@@ -64,8 +64,7 @@ export const RuangPesanan = ({ gambarUrl, kataLaluanAdmin, padat, ringkas }: {
   /** Paparan ringkas di bahagian atas Utama: 3 pesanan terkini + butang lihat semua */
   ringkas?: boolean;
 }) => {
-  const [semua, setSemua] = useState(false);
-  const [bukaBalasan, setBukaBalasan] = useState<Record<string, boolean>>({});
+
   const [sesi, setSesi] = useState<Sesi | null>(() => bacaSesi());
   const [senarai, setSenarai] = useState<Benang[]>([]);
   const [memuat, setMemuat] = useState(true);
@@ -140,6 +139,130 @@ export const RuangPesanan = ({ gambarUrl, kataLaluanAdmin, padat, ringkas }: {
     </div>
   );
 
+  // ---------- kad satu benang (digunakan oleh senarai & karusel) ----------
+  const kotakBalas = (b: Benang) =>
+    sesi && !kataLaluanAdmin ? (
+      <div className={ringkas ? "pt-2 border-t border-slate-100" : "ml-5 sm:ml-12"}>
+        {balas?.id === b.id ? (
+          <div className="flex gap-2 items-end">
+            <textarea autoFocus value={balas.teks} onChange={(e) => setBalas({ id: b.id, teks: e.target.value })} maxLength={1000} rows={1}
+              onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) hantar(balas.teks, b.id); if (e.key === "Escape") setBalas(null); }}
+              placeholder={`Balas kepada ${b.nama.split(" ")[0]}...`} className="flex-1 min-w-0 px-3 py-2 neu-input text-sm resize-none" />
+            <button onClick={() => hantar(balas.teks, b.id)} disabled={sibuk || !balas.teks.trim()}
+              className="p-2.5 bg-violet-600 text-white rounded-xl disabled:opacity-40" title="Hantar balasan">
+              {sibuk ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />}
+            </button>
+            <button onClick={() => setBalas(null)} className="p-2.5 neu-button text-slate-400" title="Batal"><X size={15} /></button>
+          </div>
+        ) : (
+          <button onClick={() => setBalas({ id: b.id, teks: "" })} className="text-xs font-bold text-violet-600 hover:text-violet-800 inline-flex items-center gap-1">
+            <Reply size={13} /> Balas{b.balasan.length ? ` (${b.balasan.length})` : ""}
+          </button>
+        )}
+      </div>
+    ) : ringkas && b.balasan.length ? (
+      <p className="pt-2 border-t border-slate-100 text-[11px] font-bold text-slate-400">{b.balasan.length} balasan</p>
+    ) : null;
+
+  const senaraiBalasan = (b: Benang) =>
+    b.balasan.length > 0 && (
+      <div className={`${ringkas ? "ml-4 pl-3" : "ml-5 sm:ml-12 pl-4"} border-l-2 border-violet-100 space-y-3`}>
+        {b.balasan.map((r) => baris(r, true))}
+      </div>
+    );
+
+  // ---------- karusel ----------
+  const trek = useRef<HTMLDivElement>(null);
+  const [boleh, setBoleh] = useState({ kiri: false, kanan: false });
+  const kemasTrek = () => {
+    const t = trek.current;
+    if (t) setBoleh({ kiri: t.scrollLeft > 4, kanan: t.scrollLeft + t.clientWidth < t.scrollWidth - 4 });
+  };
+  useEffect(() => { kemasTrek(); }, [senarai, memuat]);
+  useEffect(() => {
+    window.addEventListener("resize", kemasTrek);
+    return () => window.removeEventListener("resize", kemasTrek);
+  }, []);
+  const skrol = (arah: number) => trek.current?.scrollBy({ left: arah * trek.current.clientWidth * 0.9, behavior: "smooth" });
+
+  const logMasukRingkas = !kataLaluanAdmin && !sesi && (
+    <div className="flex gap-2">
+      <input value={login} onChange={(e) => setLogin(e.target.value)} onKeyDown={(e) => e.key === "Enter" && masuk()}
+        placeholder="Login ID eRPH" autoComplete="username" className="px-3 py-2 neu-input text-sm w-36 sm:w-40" />
+      <button onClick={masuk} disabled={sibuk || !login.trim()}
+        className="px-3 py-2 bg-violet-600 hover:bg-violet-700 text-white rounded-xl font-bold text-xs inline-flex items-center gap-1.5 disabled:opacity-40" title="Log masuk untuk menulis & membalas">
+        {sibuk ? <Loader2 size={14} className="animate-spin" /> : <LogIn size={14} />} Masuk
+      </button>
+    </div>
+  );
+
+  if (ringkas) {
+    return (
+      <div className="space-y-3 min-w-0 w-full" style={{ contain: "inline-size" }}>
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 className="text-xl font-bold text-gray-800 flex items-center gap-3 mr-auto">
+            <div className="p-2 neu-icon-wrapper rounded-xl text-violet-500"><MessagesSquare size={20} /></div>
+            Ruang Pesanan Guru
+            <span className="text-xs font-bold text-violet-600 bg-violet-50 border border-violet-100 rounded-full px-2.5 py-0.5">{jumlah}</span>
+          </h2>
+          {logMasukRingkas}
+          {sesi && (
+            <div className="flex items-center gap-2 min-w-0">
+              <Avatar nama={sesi.guru.nama} gambar={sesi.guru.gambar} gambarUrl={gambarUrl} />
+              <span className="text-xs font-bold text-slate-700 truncate max-w-[140px] hidden sm:inline">{sesi.guru.nama}</span>
+              <button onClick={() => { simpanSesi(null); setSesi(null); }} className="text-slate-400 hover:text-red-500" title="Log keluar"><LogOut size={15} /></button>
+            </div>
+          )}
+          <div className="flex items-center gap-1.5">
+            <button onClick={() => skrol(-1)} disabled={!boleh.kiri} aria-label="Pesanan sebelumnya"
+              className="p-2 bg-white rounded-xl border border-slate-200 shadow-sm text-slate-600 hover:text-violet-600 disabled:opacity-30"><ChevronLeft size={16} /></button>
+            <button onClick={() => skrol(1)} disabled={!boleh.kanan} aria-label="Pesanan seterusnya"
+              className="p-2 bg-white rounded-xl border border-slate-200 shadow-sm text-slate-600 hover:text-violet-600 disabled:opacity-30"><ChevronRight size={16} /></button>
+            <button onClick={muat} className="p-2 bg-white rounded-xl border border-slate-200 shadow-sm text-slate-500 hover:text-violet-600" title="Muat semula"><RefreshCw size={15} /></button>
+          </div>
+        </div>
+
+        {sesi && (
+          <div className="flex gap-2 items-center">
+            <input value={teks} onChange={(e) => setTeks(e.target.value)} maxLength={1000}
+              onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); hantar(teks); } }}
+              placeholder="Tulis pesanan / hebahan kepada warga guru SSEMJ... (Enter untuk hantar)"
+              className="flex-1 min-w-0 px-4 py-2.5 neu-input text-sm" />
+            <button onClick={() => hantar(teks)} disabled={sibuk || !teks.trim()}
+              className="px-4 py-2.5 bg-violet-600 hover:bg-violet-700 text-white rounded-xl font-bold text-sm inline-flex items-center gap-2 disabled:opacity-40">
+              {sibuk ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />} <span className="hidden sm:inline">Hantar</span>
+            </button>
+          </div>
+        )}
+        {ralat && <p className="text-xs font-medium text-red-600">{ralat}</p>}
+
+        {memuat ? (
+          <div className="flex items-center justify-center gap-2 py-6 text-sm text-slate-500"><Loader2 size={16} className="animate-spin" /> Memuatkan pesanan...</div>
+        ) : senarai.length === 0 ? (
+          <div className="neu-glass p-6 text-center text-slate-400 text-sm">
+            Belum ada pesanan.{!sesi && " Log masuk dengan Login ID eRPH untuk menulis pesanan pertama."}
+          </div>
+        ) : (
+          <div className="relative">
+            <div ref={trek} onScroll={kemasTrek}
+              className="flex gap-3 overflow-x-auto snap-x snap-mandatory scroll-smooth pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              {senarai.map((b) => (
+                <div key={b.id} className="snap-start shrink-0 w-[85%] sm:w-[340px] h-[230px] neu-glass p-4 flex flex-col gap-2">
+                  <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar pr-1 space-y-3">
+                    {baris(b)}
+                    {senaraiBalasan(b)}
+                  </div>
+                  {kotakBalas(b)}
+                </div>
+              ))}
+            </div>
+            {boleh.kanan && <div className="pointer-events-none absolute right-0 top-0 bottom-2 w-8 bg-gradient-to-l from-pink-50/90 to-transparent" />}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className={ringkas ? "space-y-3" : "space-y-5"}>
       {!padat && (
@@ -210,49 +333,14 @@ export const RuangPesanan = ({ gambarUrl, kataLaluanAdmin, padat, ringkas }: {
           <p className="text-sm">Belum ada pesanan. {sesi ? "Jadilah yang pertama!" : ""}</p>
         </div>
       ) : (
-        <div className={`space-y-3 ${padat || (ringkas && semua) ? "max-h-[520px] overflow-y-auto custom-scrollbar pr-1" : ""}`}>
-          {(ringkas && !semua ? senarai.slice(0, 3) : senarai).map((b) => (
+        <div className={`space-y-3 ${padat ? "max-h-[520px] overflow-y-auto custom-scrollbar pr-1" : ""}`}>
+          {senarai.map((b) => (
             <div key={b.id} className="neu-glass p-4 sm:p-5 space-y-3">
               {baris(b)}
-              {b.balasan.length > 0 && (
-                <div className="ml-5 sm:ml-12 pl-4 border-l-2 border-violet-100 space-y-3">
-                  {ringkas && !bukaBalasan[b.id] && b.balasan.length > 2 && (
-                    <button onClick={() => setBukaBalasan({ ...bukaBalasan, [b.id]: true })} className="text-[11px] font-bold text-slate-500 hover:text-violet-600">
-                      Lihat {b.balasan.length - 2} balasan terdahulu
-                    </button>
-                  )}
-                  {(ringkas && !bukaBalasan[b.id] ? b.balasan.slice(-2) : b.balasan).map((r) => baris(r, true))}
-                </div>
-              )}
-              {sesi && !kataLaluanAdmin && (
-                <div className="ml-5 sm:ml-12">
-                  {balas?.id === b.id ? (
-                    <div className="flex gap-2 items-end">
-                      <textarea autoFocus value={balas.teks} onChange={(e) => setBalas({ id: b.id, teks: e.target.value })} maxLength={1000} rows={1}
-                        onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) hantar(balas.teks, b.id); if (e.key === "Escape") setBalas(null); }}
-                        placeholder={`Balas kepada ${b.nama.split(" ")[0]}...`} className="flex-1 px-3 py-2 neu-input text-sm resize-y" />
-                      <button onClick={() => hantar(balas.teks, b.id)} disabled={sibuk || !balas.teks.trim()}
-                        className="p-2.5 bg-violet-600 text-white rounded-xl disabled:opacity-40" title="Hantar balasan">
-                        {sibuk ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />}
-                      </button>
-                      <button onClick={() => setBalas(null)} className="p-2.5 neu-button text-slate-400" title="Batal"><X size={15} /></button>
-                    </div>
-                  ) : (
-                    <button onClick={() => setBalas({ id: b.id, teks: "" })} className="text-xs font-bold text-violet-600 hover:text-violet-800 inline-flex items-center gap-1">
-                      <Reply size={13} /> Balas{b.balasan.length ? ` (${b.balasan.length})` : ""}
-                    </button>
-                  )}
-                </div>
-              )}
+              {senaraiBalasan(b)}
+              {kotakBalas(b)}
             </div>
           ))}
-        </div>
-      )}
-      {ringkas && senarai.length > 3 && (
-        <div className="text-center">
-          <button onClick={() => setSemua(!semua)} className="px-4 py-2 neu-button text-violet-600 text-xs font-bold">
-            {semua ? "Tunjuk 3 terkini sahaja" : `Lihat semua pesanan (${senarai.length})`}
-          </button>
         </div>
       )}
     </div>
