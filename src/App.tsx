@@ -5,6 +5,7 @@ import { GoogleGenAI } from "@google/genai";
 import { SumberDataPanel } from "./SumberDataPanel";
 import { EnrolmenMurid } from "./EnrolmenMurid";
 import { AplikasiCarousel } from "./AplikasiCarousel";
+import { TakwimBento } from "./TakwimBento";
 import { UrusIkonAplikasi } from "./UrusIkonAplikasi";
 import { ambilIkon, ikonSimpanan, type PetaIkon } from "./ikonAplikasi";
 import { TakwimImport } from "./TakwimImport";
@@ -1506,8 +1507,8 @@ const Dashboard = ({
         </div>
       </div>
 
-      {/* Takwim Sekolah 2026 Section */}
-      <div className="space-y-6">
+      {/* Takwim Sekolah (bento: kalendar, acara tarikh dipilih, akan datang, ringkasan bulan) */}
+      <div className="space-y-4">
         <div className="flex justify-between items-center">
           <h2 className="text-2xl font-bold text-slate-800 flex items-center gap-3">
             <div className="p-2 neu-icon-wrapper rounded-xl text-indigo-500">
@@ -1546,51 +1547,7 @@ const Dashboard = ({
             ))}
           </div>
         )}
-        <Calendar events={takwimDitapis} />
-      </div>
-
-      {/* Upcoming Events List */}
-      <div className="space-y-6">
-        <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2">
-          <Sparkles size={18} className="text-amber-500" />
-          Aktiviti Akan Datang
-        </h3>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {takwimDitapis
-            .filter(e => new Date(e.date) >= new Date(new Date().setHours(0,0,0,0)))
-            .sort((a, b) => a.date.localeCompare(b.date))
-            .slice(0, 6)
-            .map((event) => (
-              <motion.div
-                key={event.id}
-                whileHover={{ y: -2 }}
-                className="p-5 neu-glass border-l-4 border-l-indigo-500 flex flex-col gap-2"
-              >
-                <div className="flex justify-between items-start">
-                  <span className="text-[10px] font-bold text-indigo-600 uppercase tracking-widest">
-                    {formatDate(event.date)}
-                  </span>
-                  <span className={`text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${
-                    event.type === 'Cuti' ? 'bg-red-50 text-red-600' : 
-                    event.type === 'Program' ? 'bg-indigo-50 text-indigo-600' : 
-                    event.type === 'Peperiksaan' ? 'bg-amber-50 text-amber-600' : 
-                    'bg-slate-50 text-slate-600'
-                  }`}>
-                    {event.type}
-                  </span>
-                </div>
-                <h4 className="font-bold text-slate-800 text-sm line-clamp-2">{event.title}</h4>
-                {event.description && (
-                  <p className="text-[10px] text-slate-500 mt-1 italic">{event.description}</p>
-                )}
-              </motion.div>
-            ))}
-          {takwimEvents.filter(e => new Date(e.date) >= new Date(new Date().setHours(0,0,0,0))).length === 0 && (
-            <div className="col-span-full p-8 text-center neu-inset rounded-2xl text-slate-400 text-sm italic">
-              Tiada aktiviti akan datang dijadualkan.
-            </div>
-          )}
-        </div>
+        <TakwimBento events={takwimDitapis} />
       </div>
 
       {/* Apps Grid Section */}
