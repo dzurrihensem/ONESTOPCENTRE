@@ -57,7 +57,15 @@ const TeksPesanan = ({ teks }: { teks: string }) => (
   </p>
 );
 
-export const RuangPesanan = ({ gambarUrl, kataLaluanAdmin, padat }: { gambarUrl: (u: string) => string; kataLaluanAdmin?: string; padat?: boolean }) => {
+export const RuangPesanan = ({ gambarUrl, kataLaluanAdmin, padat, ringkas }: {
+  gambarUrl: (u: string) => string;
+  kataLaluanAdmin?: string;
+  padat?: boolean;
+  /** Paparan ringkas di bahagian atas Utama: 3 pesanan terkini + butang lihat semua */
+  ringkas?: boolean;
+}) => {
+  const [semua, setSemua] = useState(false);
+  const [bukaBalasan, setBukaBalasan] = useState<Record<string, boolean>>({});
   const [sesi, setSesi] = useState<Sesi | null>(() => bacaSesi());
   const [senarai, setSenarai] = useState<Benang[]>([]);
   const [memuat, setMemuat] = useState(true);
@@ -133,10 +141,10 @@ export const RuangPesanan = ({ gambarUrl, kataLaluanAdmin, padat }: { gambarUrl:
   );
 
   return (
-    <div className="space-y-5">
+    <div className={ringkas ? "space-y-3" : "space-y-5"}>
       {!padat && (
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-2xl font-bold text-gray-800 flex items-center gap-3">
+          <h2 className={`${ringkas ? "text-xl" : "text-2xl"} font-bold text-gray-800 flex items-center gap-3`}>
             <div className="p-2 neu-icon-wrapper rounded-xl text-violet-500"><MessagesSquare size={22} /></div>
             Ruang Pesanan Guru
             <span className="text-xs font-bold text-violet-600 bg-violet-50 border border-violet-100 rounded-full px-2.5 py-0.5">{jumlah}</span>
@@ -202,13 +210,18 @@ export const RuangPesanan = ({ gambarUrl, kataLaluanAdmin, padat }: { gambarUrl:
           <p className="text-sm">Belum ada pesanan. {sesi ? "Jadilah yang pertama!" : ""}</p>
         </div>
       ) : (
-        <div className={`space-y-3 ${padat ? "max-h-[520px] overflow-y-auto custom-scrollbar pr-1" : ""}`}>
-          {senarai.map((b) => (
+        <div className={`space-y-3 ${padat || (ringkas && semua) ? "max-h-[520px] overflow-y-auto custom-scrollbar pr-1" : ""}`}>
+          {(ringkas && !semua ? senarai.slice(0, 3) : senarai).map((b) => (
             <div key={b.id} className="neu-glass p-4 sm:p-5 space-y-3">
               {baris(b)}
               {b.balasan.length > 0 && (
                 <div className="ml-5 sm:ml-12 pl-4 border-l-2 border-violet-100 space-y-3">
-                  {b.balasan.map((r) => baris(r, true))}
+                  {ringkas && !bukaBalasan[b.id] && b.balasan.length > 2 && (
+                    <button onClick={() => setBukaBalasan({ ...bukaBalasan, [b.id]: true })} className="text-[11px] font-bold text-slate-500 hover:text-violet-600">
+                      Lihat {b.balasan.length - 2} balasan terdahulu
+                    </button>
+                  )}
+                  {(ringkas && !bukaBalasan[b.id] ? b.balasan.slice(-2) : b.balasan).map((r) => baris(r, true))}
                 </div>
               )}
               {sesi && !kataLaluanAdmin && (
@@ -233,6 +246,13 @@ export const RuangPesanan = ({ gambarUrl, kataLaluanAdmin, padat }: { gambarUrl:
               )}
             </div>
           ))}
+        </div>
+      )}
+      {ringkas && senarai.length > 3 && (
+        <div className="text-center">
+          <button onClick={() => setSemua(!semua)} className="px-4 py-2 neu-button text-violet-600 text-xs font-bold">
+            {semua ? "Tunjuk 3 terkini sahaja" : `Lihat semua pesanan (${senarai.length})`}
+          </button>
         </div>
       )}
     </div>

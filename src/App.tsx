@@ -1482,6 +1482,9 @@ const Dashboard = ({
         )}
       </AnimatePresence>
 
+      {/* Ruang Pesanan Guru - dipaparkan paling atas supaya semua guru nampak */}
+      <RuangPesanan gambarUrl={getDirectImageUrl} ringkas />
+
       {/* Hero Banner */}
       <div className="relative w-full p-8 rounded-3xl bg-gradient-to-r from-violet-500 to-purple-500 text-white overflow-hidden shadow-lg mb-8">
         <div className="relative z-10 max-w-2xl">
@@ -3452,7 +3455,6 @@ export default function App() {
     { id: "murid", label: "Murid", icon: Users },
     { id: "pautan", label: "Senarai Pautan", icon: Link },
     { id: "keberadaan", label: "Borang Keberadaan", icon: ClipboardList },
-    { id: "pesanan", label: "Ruang Pesanan", icon: MessagesSquare },
     // { id: "panitia", label: "Pengurusan Panitia", icon: FolderOpen },
     { id: "admin", label: "Admin", icon: Settings },
   ];
@@ -3689,9 +3691,6 @@ export default function App() {
                )}
                {activeTab === "panitia" && (
                  <PengurusanPanitia files={files} setFiles={setFiles} />
-               )}
-               {activeTab === "pesanan" && (
-                 <RuangPesanan gambarUrl={getDirectImageUrl} />
                )}
                {activeTab === "keberadaan" && (
                  <KeberadaanForm teachers={teachersList} attendance={attendance} />
