@@ -5,6 +5,14 @@
 import { getStore } from "@netlify/blobs";
 import type { Config } from "@netlify/functions";
 
+const CORS = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-methods": "GET, POST, OPTIONS",
+  "access-control-allow-headers": "content-type, x-admin-password",
+  "access-control-expose-headers": "x-nama-fail, content-disposition",
+  "access-control-max-age": "86400",
+};
+
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "dzurri";
 const MAX_FAIL = 4 * 1024 * 1024;
 const MAX_ACARA = 5000;
@@ -12,7 +20,7 @@ const MAX_ACARA = 5000;
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), {
     status,
-    headers: { "content-type": "application/json", "cache-control": "no-store" },
+    headers: { ...CORS, "content-type": "application/json", "cache-control": "no-store" },
   });
 
 const JENIS = new Set(["Cuti", "Program", "Peperiksaan", "Lain-lain"]);
@@ -75,6 +83,7 @@ const handler = async (req: Request) => {
 };
 
 export default async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   try {
     return await handler(req);
   } catch (e: any) {

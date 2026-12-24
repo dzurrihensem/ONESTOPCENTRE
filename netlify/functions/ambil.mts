@@ -2,6 +2,14 @@
 // (browser tak boleh ambil terus kerana sekatan CORS).   GET /api/ambil?url=<pautan>
 import type { Config } from "@netlify/functions";
 
+const CORS = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-methods": "GET, POST, OPTIONS",
+  "access-control-allow-headers": "content-type, x-admin-password",
+  "access-control-expose-headers": "x-nama-fail, content-disposition",
+  "access-control-max-age": "86400",
+};
+
 const HOS_DIBENARKAN = [
   "docs.google.com",
   "drive.google.com",
@@ -27,7 +35,7 @@ const keMuatTurun = (u: URL): string => {
   return u.toString();
 };
 
-export default async (req: Request) => {
+const asal = async (req: Request) => {
   const asal = new URL(req.url).searchParams.get("url") || "";
   let u: URL;
   try {
@@ -61,6 +69,14 @@ export default async (req: Request) => {
       "cache-control": "no-store",
     },
   });
+};
+
+export default async (req: Request, context: any) => {
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+  const r = await (asal as any)(req, context);
+  const h = new Headers(r.headers);
+  Object.entries(CORS).forEach(([k, v]) => h.set(k, v));
+  return new Response(r.body, { status: r.status, headers: h });
 };
 
 export const config: Config = { path: "/api/ambil" };

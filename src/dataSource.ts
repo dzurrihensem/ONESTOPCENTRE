@@ -12,9 +12,18 @@ export type KonfigSumber = { guru?: Sumber; murid?: Sumber };
 export type Jadual = { headers: string[]; rows: Record<string, string>[]; format: string };
 
 // ---------- API (Netlify Functions) ----------
+// Pelayan data sentiasa di Netlify. Jika S1STEN dibuka dari domain lain (cth. Vercel),
+// panggilan /api/* dihantar terus ke Netlify supaya semua salinan berkongsi data yang sama.
+export const API_NETLIFY = "https://sistendz.netlify.app";
+export const apiUrl = (path: string) => {
+  if (!path.startsWith("/api/")) return path;
+  const h = typeof location !== "undefined" ? location.hostname : "";
+  const tempatan = h === "localhost" || h === "127.0.0.1" || h.endsWith(".netlify.app") || h.endsWith(".netlify.live");
+  return tempatan ? path : `${API_NETLIFY}${path}`;
+};
 export const ambilKonfig = async (): Promise<KonfigSumber> => {
   try {
-    const r = await fetch(`/api/sumber-data?t=${Date.now()}`);
+    const r = await fetch(apiUrl(`/api/sumber-data?t=${Date.now()}`));
     if (!r.ok || !(r.headers.get("content-type") || "").includes("json")) return {};
     return await r.json();
   } catch {
@@ -26,7 +35,7 @@ export const simpanKonfig = async (
   kataLaluan: string,
   body: { jenis: "guru" | "murid"; url?: string; padam?: boolean; fail?: { nama: string; jenisMime: string; base64: string } },
 ): Promise<KonfigSumber> => {
-  const r = await fetch("/api/sumber-data", {
+  const r = await fetch(apiUrl("/api/sumber-data"), {
     method: "POST",
     headers: { "content-type": "application/json", "x-admin-password": kataLaluan },
     body: JSON.stringify(body),
@@ -63,6 +72,7 @@ const muatTurun = async (sumber: Sumber): Promise<{ buf: ArrayBuffer; nama: stri
     const host = (() => { try { return new URL(url).hostname; } catch { return ""; } })();
     if (host.endsWith("google.com")) url = `/api/ambil?url=${encodeURIComponent(url)}`;
   }
+  url = apiUrl(url);
   const r = await fetch(url.includes("?") ? `${url}&t=${Date.now()}` : `${url}?t=${Date.now()}`);
   if (!r.ok) {
     const msg = await r.text().catch(() => "");

@@ -7,7 +7,7 @@ import {
   Search, Printer, CheckCircle2, AlertTriangle, Loader2, BarChart3,
 } from "lucide-react";
 import {
-  Jadual, KonfigSumber, Sumber, simpanKonfig, failKeBase64, cariLajur, lajurNama, jantinaDariKP, labelFormat, normalJantina,
+  Jadual, KonfigSumber, Sumber, simpanKonfig, apiUrl, failKeBase64, cariLajur, lajurNama, jantinaDariKP, labelFormat, normalJantina,
 } from "./dataSource";
 
 type Jenis = "guru" | "murid";
@@ -321,7 +321,7 @@ const KadSumber = ({
             </p>
             {status.ralat && <p className="text-[11px] text-amber-700">{status.ralat}</p>}
             <div className="flex gap-3 pt-1">
-              <a href={sumber.url} target="_blank" rel="noreferrer" className="text-xs font-bold text-indigo-600 inline-flex items-center gap-1">
+              <a href={apiUrl(sumber.url)} target="_blank" rel="noreferrer" className="text-xs font-bold text-indigo-600 inline-flex items-center gap-1">
                 Buka fail asal <ExternalLink size={12} />
               </a>
               <button onClick={() => hantar({ jenis, padam: true })} disabled={sibuk} className="text-xs font-bold text-red-500 inline-flex items-center gap-1">

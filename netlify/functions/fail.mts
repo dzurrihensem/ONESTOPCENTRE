@@ -2,7 +2,15 @@
 import { getStore } from "@netlify/blobs";
 import type { Config, Context } from "@netlify/functions";
 
-export default async (_req: Request, context: Context) => {
+const CORS = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-methods": "GET, POST, OPTIONS",
+  "access-control-allow-headers": "content-type, x-admin-password",
+  "access-control-expose-headers": "x-nama-fail, content-disposition",
+  "access-control-max-age": "86400",
+};
+
+const asal = async (_req: Request, context: Context) => {
   const kunci = context.params.kunci;
   if (!kunci || !/^fail-(guru|murid|takwim)-\d+$/.test(kunci)) return new Response("Tidak dijumpai", { status: 404 });
 
@@ -19,6 +27,14 @@ export default async (_req: Request, context: Context) => {
       "cache-control": "no-store",
     },
   });
+};
+
+export default async (req: Request, context: any) => {
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+  const r = await (asal as any)(req, context);
+  const h = new Headers(r.headers);
+  Object.entries(CORS).forEach(([k, v]) => h.set(k, v));
+  return new Response(r.body, { status: r.status, headers: h });
 };
 
 export const config: Config = { path: "/api/fail/:kunci" };

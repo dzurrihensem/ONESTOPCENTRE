@@ -200,9 +200,10 @@ export const takwimDariGrid = (gridMentah: string[][], tahunLalai = new Date().g
 };
 
 // ---------- API ----------
+import { apiUrl } from "./dataSource";
 export const ambilTakwim = async (): Promise<{ events: AcaraTakwim[]; sumber?: SumberTakwim } | null> => {
   try {
-    const r = await fetch(`/api/takwim?t=${Date.now()}`);
+    const r = await fetch(apiUrl(`/api/takwim?t=${Date.now()}`));
     if (!r.ok || !(r.headers.get("content-type") || "").includes("json")) return null;
     const d = await r.json();
     if (Array.isArray(d)) return { events: d }; // pelayan lama (server.ts)
@@ -216,7 +217,7 @@ export const simpanTakwimPelayan = async (
   kataLaluan: string,
   body: { events?: AcaraTakwim[]; sumber?: { jenis: "pautan"; url: string; nama?: string } | null; fail?: { nama: string; jenisMime: string; base64: string } },
 ): Promise<{ events: AcaraTakwim[]; sumber?: SumberTakwim }> => {
-  const r = await fetch("/api/takwim", {
+  const r = await fetch(apiUrl("/api/takwim"), {
     method: "POST",
     headers: { "content-type": "application/json", "x-admin-password": kataLaluan },
     body: JSON.stringify(body),

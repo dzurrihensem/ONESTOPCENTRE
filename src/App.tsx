@@ -6,7 +6,7 @@ import { SumberDataPanel } from "./SumberDataPanel";
 import { EnrolmenMurid } from "./EnrolmenMurid";
 import { TakwimImport } from "./TakwimImport";
 import { takwimDariGrid, ambilTakwim, simpanTakwimPelayan, kategoriAcara, type SumberTakwim } from "./takwim";
-import { muatJadual, muatGrid, ambilKonfig, keGuru, keMurid, sorokKP, type Sumber, type KonfigSumber, type Jadual } from "./dataSource";
+import { muatJadual, muatGrid, apiUrl, ambilKonfig, keGuru, keMurid, sorokKP, type Sumber, type KonfigSumber, type Jadual } from "./dataSource";
 import {
   PieChart,
   Pie,
@@ -1493,7 +1493,7 @@ const Dashboard = ({
                <RefreshCw size={16} />
              </button>
              {takwimSumber && (
-               <a href={takwimSumber.url} target="_blank" rel="noreferrer"
+               <a href={apiUrl(takwimSumber.url)} target="_blank" rel="noreferrer"
                  className="px-3 py-1.5 bg-white text-indigo-600 text-[11px] font-bold rounded-xl border border-indigo-100 shadow-sm hover:bg-indigo-50 inline-flex items-center gap-1.5"
                  title={takwimSumber.nama || "Bahan takwim"}>
                  <FileText size={14} /> <span className="hidden sm:inline">Bahan Takwim</span>

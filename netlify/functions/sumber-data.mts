@@ -5,6 +5,14 @@
 import { getStore } from "@netlify/blobs";
 import type { Config } from "@netlify/functions";
 
+const CORS = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-methods": "GET, POST, OPTIONS",
+  "access-control-allow-headers": "content-type, x-admin-password",
+  "access-control-expose-headers": "x-nama-fail, content-disposition",
+  "access-control-max-age": "86400",
+};
+
 type Sumber = {
   jenis: "pautan" | "fail";
   url: string;          // pautan asal ATAU /api/fail/<kunci>
@@ -19,7 +27,7 @@ const MAX_BYTES = 4 * 1024 * 1024; // had Netlify Function ~6MB (base64)
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), {
     status,
-    headers: { "content-type": "application/json", "cache-control": "no-store" },
+    headers: { ...CORS, "content-type": "application/json", "cache-control": "no-store" },
   });
 
 const teka = (nama: string, url: string): string => {
@@ -91,6 +99,7 @@ const handler = async (req: Request) => {
 };
 
 export default async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   try {
     return await handler(req);
   } catch (e: any) {

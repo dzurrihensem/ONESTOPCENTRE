@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Upload, Link as LinkIcon, Loader2, FileText, ExternalLink, RefreshCw, CheckCircle2, AlertTriangle } from "lucide-react";
-import { bacaFailGrid, muatGrid, failKeBase64, labelFormat } from "./dataSource";
+import { bacaFailGrid, muatGrid, failKeBase64, labelFormat, apiUrl } from "./dataSource";
 import { takwimDariGrid, gridTakwimDariPdf, kategoriAcara, type AcaraTakwim, type SumberTakwim } from "./takwim";
 
 const KAT = ["Pengurusan", "Kurikulum", "HEM", "Kokurikulum", "Kesenian", "Umum"];
@@ -118,7 +118,7 @@ export const TakwimImport = ({
           <FileText size={16} className="text-indigo-500" />
           <span className="font-semibold text-gray-800 truncate max-w-[50%]">Bahan semasa: {sumber.nama || sumber.url}</span>
           <span className="text-gray-500">dikemas kini {new Date(sumber.dikemaskini).toLocaleString("ms-MY")}</span>
-          <a href={sumber.url} target="_blank" rel="noreferrer" className="font-bold text-indigo-600 inline-flex items-center gap-1">
+          <a href={apiUrl(sumber.url)} target="_blank" rel="noreferrer" className="font-bold text-indigo-600 inline-flex items-center gap-1">
             Buka <ExternalLink size={12} />
           </a>
           {sumber.jenis === "pautan" && (
