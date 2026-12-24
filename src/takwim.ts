@@ -214,7 +214,7 @@ export const ambilTakwim = async (): Promise<{ events: AcaraTakwim[]; sumber?: S
 
 export const simpanTakwimPelayan = async (
   kataLaluan: string,
-  body: { events: AcaraTakwim[]; sumber?: { jenis: "pautan"; url: string; nama?: string } | null; fail?: { nama: string; jenisMime: string; base64: string } },
+  body: { events?: AcaraTakwim[]; sumber?: { jenis: "pautan"; url: string; nama?: string } | null; fail?: { nama: string; jenisMime: string; base64: string } },
 ): Promise<{ events: AcaraTakwim[]; sumber?: SumberTakwim }> => {
   const r = await fetch("/api/takwim", {
     method: "POST",
@@ -222,7 +222,10 @@ export const simpanTakwimPelayan = async (
     body: JSON.stringify(body),
   });
   const ct = r.headers.get("content-type") || "";
-  if (!ct.includes("json")) throw new Error("Pelayan tidak tersedia. Simpanan takwim hanya berfungsi selepas deploy ke Netlify.");
+  if (!ct.includes("json")) {
+    const t = (await r.text().catch(() => "")).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    throw new Error(`Pelayan memberi respons tidak dijangka (kod ${r.status})${t ? `: ${t.slice(0, 160)}` : ""}`);
+  }
   const d = await r.json();
   if (!r.ok) throw new Error(d.ralat || `Ralat ${r.status}`);
   return d;

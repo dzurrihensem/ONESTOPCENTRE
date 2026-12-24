@@ -32,7 +32,10 @@ export const simpanKonfig = async (
     body: JSON.stringify(body),
   });
   const ct = r.headers.get("content-type") || "";
-  if (!ct.includes("json")) throw new Error("Pelayan tidak tersedia. Fungsi ini hanya berfungsi selepas deploy ke Netlify.");
+  if (!ct.includes("json")) {
+    const t = (await r.text().catch(() => "")).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    throw new Error(`Pelayan memberi respons tidak dijangka (kod ${r.status})${t ? `: ${t.slice(0, 160)}` : ""}`);
+  }
   const d = await r.json();
   if (!r.ok) throw new Error(d.ralat || `Ralat ${r.status}`);
   return d;

@@ -24,7 +24,7 @@ const bersihAcara = (e: any) => ({
   description: String(e?.description || "").slice(0, 200),
 });
 
-export default async (req: Request) => {
+const handler = async (req: Request) => {
   const store = getStore({ name: "s1sten", consistency: "strong" });
 
   if (req.method === "GET") {
@@ -40,10 +40,11 @@ export default async (req: Request) => {
   } catch {
     return json({ ralat: "Data tidak sah" }, 400);
   }
+  const lama: any = (await store.get("takwim", { type: "json" })) || {};
+  // tanpa "events" (cth. hanya muat naik bahan): kekalkan acara sedia ada
+  if (body?.events === undefined) body.events = lama.events || [];
   if (!Array.isArray(body?.events)) return json({ ralat: "Senarai acara diperlukan" }, 400);
   if (body.events.length > MAX_ACARA) return json({ ralat: `Terlalu banyak acara (maks ${MAX_ACARA})` }, 413);
-
-  const lama: any = (await store.get("takwim", { type: "json" })) || {};
   let sumber = lama.sumber;
 
   const buangFailLama = async () => {
@@ -58,7 +59,7 @@ export default async (req: Request) => {
     if (bytes.byteLength > MAX_FAIL) return json({ ralat: "Fail melebihi 4MB" }, 413);
     await buangFailLama();
     const kunci = `fail-takwim-${Date.now()}`;
-    await store.set(kunci, bytes, { metadata: { nama: body.fail.nama || kunci, mime: body.fail.jenisMime || "application/octet-stream" } });
+    await store.set(kunci, bytes.buffer as ArrayBuffer, { metadata: { nama: body.fail.nama || kunci, mime: body.fail.jenisMime || "application/octet-stream" } });
     sumber = { jenis: "fail", url: `/api/fail/${kunci}`, nama: body.fail.nama, dikemaskini: new Date().toISOString() };
   } else if (body.sumber === null) {
     await buangFailLama();
@@ -71,6 +72,15 @@ export default async (req: Request) => {
   const data = { events: body.events.map(bersihAcara), sumber, dikemaskini: new Date().toISOString() };
   await store.setJSON("takwim", data);
   return json(data);
+};
+
+export default async (req: Request) => {
+  try {
+    return await handler(req);
+  } catch (e: any) {
+    console.error("takwim:", e);
+    return json({ ralat: `Ralat pelayan: ${e?.message || e}` }, 500);
+  }
 };
 
 export const config: Config = { path: "/api/takwim" };

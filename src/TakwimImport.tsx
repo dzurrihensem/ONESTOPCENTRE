@@ -25,7 +25,7 @@ export const TakwimImport = ({
   takwimEvents: AcaraTakwim[];
   sumber?: SumberTakwim;
   onSimpan: (
-    events: AcaraTakwim[],
+    events: AcaraTakwim[] | undefined,
     extra?: { sumber?: { jenis: "pautan"; url: string; nama?: string } | null; fail?: { nama: string; jenisMime: string; base64: string } },
   ) => Promise<void>;
 }) => {
@@ -61,15 +61,23 @@ export const TakwimImport = ({
     setSibuk(true);
     try {
       const events = cara === "ganti" ? pra.acara : [...takwimEvents, ...pra.acara];
+      let amaran = "";
       if (pra.asal.jenis === "fail") {
+        // 1) simpan acara dahulu  2) muat naik bahan asal secara berasingan
+        await onSimpan(events);
         const f = pra.asal.file;
-        await onSimpan(events, f.size <= 4 * 1024 * 1024
-          ? { fail: { nama: f.name, jenisMime: f.type, base64: await failKeBase64(f) } }
-          : undefined);
+        if (f.size > 4 * 1024 * 1024) amaran = " Bahan asal tidak disimpan kerana melebihi 4MB.";
+        else {
+          try {
+            await onSimpan(undefined, { fail: { nama: f.name, jenisMime: f.type || "application/octet-stream", base64: await failKeBase64(f) } });
+          } catch (e: any) {
+            amaran = ` Namun bahan asal gagal dimuat naik (${e.message}).`;
+          }
+        }
       } else {
         await onSimpan(events, { sumber: { jenis: "pautan", url: pra.asal.url } });
       }
-      setMesej({ ok: true, t: `Berjaya disimpan: ${pra.acara.length} acara ${cara === "ganti" ? "(takwim lama digantikan)" : "ditambah"}.` });
+      setMesej({ ok: !amaran, t: `Berjaya disimpan: ${pra.acara.length} acara ${cara === "ganti" ? "(takwim lama digantikan)" : "ditambah"}.${amaran}` });
       setPra(null);
       setUrl("");
     } catch (e: any) {

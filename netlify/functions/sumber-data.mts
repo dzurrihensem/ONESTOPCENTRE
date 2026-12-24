@@ -33,7 +33,7 @@ const teka = (nama: string, url: string): string => {
   return "auto";
 };
 
-export default async (req: Request) => {
+const handler = async (req: Request) => {
   const store = getStore({ name: "s1sten", consistency: "strong" });
 
   if (req.method === "GET") {
@@ -63,7 +63,7 @@ export default async (req: Request) => {
     const bytes = Uint8Array.from(atob(body.fail.base64), (c) => c.charCodeAt(0));
     if (bytes.byteLength > MAX_BYTES) return json({ ralat: "Fail melebihi 4MB" }, 413);
     const kunci = `fail-${jenis}-${Date.now()}`;
-    await store.set(kunci, bytes, {
+    await store.set(kunci, bytes.buffer as ArrayBuffer, {
       metadata: { nama: body.fail.nama || kunci, mime: body.fail.jenisMime || "application/octet-stream" },
     });
     // buang fail lama untuk jenis ini
@@ -88,6 +88,15 @@ export default async (req: Request) => {
 
   await store.setJSON("sumber-data", cfg);
   return json(cfg);
+};
+
+export default async (req: Request) => {
+  try {
+    return await handler(req);
+  } catch (e: any) {
+    console.error("sumber-data:", e);
+    return json({ ralat: `Ralat pelayan: ${e?.message || e}` }, 500);
+  }
 };
 
 export const config: Config = { path: "/api/sumber-data" };

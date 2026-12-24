@@ -1984,7 +1984,7 @@ const AdminPanel = ({
   saveAnnouncements: (a: Announcement[]) => void;
   saveStats: (s: number) => void;
   takwimEvents: TakwimEvent[];
-  saveTakwim: (e: TakwimEvent[], opts?: SimpanTakwimOpts) => Promise<void>;
+  saveTakwim: (e: TakwimEvent[] | undefined, opts?: SimpanTakwimOpts) => Promise<void>;
   takwimSumber?: SumberTakwim;
   renderSumberData?: (kataLaluan: string) => React.ReactNode;
 }) => {
@@ -3046,13 +3046,13 @@ export default function App() {
     fetchTakwim();
   }, []);
 
-  const saveTakwim = async (events: TakwimEvent[], opts: SimpanTakwimOpts = {}) => {
+  const saveTakwim = async (events: TakwimEvent[] | undefined, opts: SimpanTakwimOpts = {}) => {
     const { kataLaluan = "", ...extra } = opts;
     const hasil = await simpanTakwimPelayan(kataLaluan, { events, ...extra });
-    setTakwimEvents((hasil.events || events) as TakwimEvent[]);
+    setTakwimEvents((hasil.events || events || []) as TakwimEvent[]);
     if ("sumber" in hasil) setTakwimSumber(hasil.sumber);
     // Segerak ke Google Sheet takwim (jika skrip GAS tersedia)
-    if (GOOGLE_SCRIPT_URL_TAKWIM) {
+    if (GOOGLE_SCRIPT_URL_TAKWIM && events) {
       fetch(GOOGLE_SCRIPT_URL_TAKWIM, {
         method: "POST",
         mode: "no-cors",
