@@ -4,7 +4,7 @@ import type { Config, Context } from "@netlify/functions";
 
 export default async (_req: Request, context: Context) => {
   const kunci = context.params.kunci;
-  if (!kunci || !/^fail-(guru|murid)-\d+$/.test(kunci)) return new Response("Tidak dijumpai", { status: 404 });
+  if (!kunci || !/^fail-(guru|murid|takwim)-\d+$/.test(kunci)) return new Response("Tidak dijumpai", { status: 404 });
 
   const store = getStore({ name: "s1sten", consistency: "strong" });
   const hasil = await store.getWithMetadata(kunci, { type: "arrayBuffer" });

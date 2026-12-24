@@ -129,21 +129,21 @@ const gridKeJadual = (grid: string[][], format: string): Jadual => {
 };
 
 // ---------- Parser ikut format ----------
-const bacaXlsx = async (buf: ArrayBuffer, format: string): Promise<Jadual> => {
+const bacaXlsx = async (buf: ArrayBuffer, format: string): Promise<string[][]> => {
   const XLSX: any = await import("xlsx");
   const wb = format === "csv"
     ? XLSX.read(new TextDecoder("utf-8").decode(buf), { type: "string", raw: true })
-    : XLSX.read(buf, { type: "array" });
+    : XLSX.read(buf, { type: "array", cellDates: true });
   // pilih helaian yang paling banyak baris
   let terbaik: string[][] = [];
   for (const nama of wb.SheetNames) {
-    const g = XLSX.utils.sheet_to_json(wb.Sheets[nama], { header: 1, raw: false, defval: "" });
+    const g = XLSX.utils.sheet_to_json(wb.Sheets[nama], { header: 1, raw: false, defval: "", dateNF: "yyyy-mm-dd" });
     if (g.length > terbaik.length) terbaik = g;
   }
-  return gridKeJadual(terbaik, format);
+  return terbaik;
 };
 
-const bacaDocx = async (buf: ArrayBuffer): Promise<Jadual> => {
+const bacaDocx = async (buf: ArrayBuffer): Promise<string[][]> => {
   const mammoth: any = await import("mammoth");
   const { value: html } = await (mammoth.default || mammoth).convertToHtml({ arrayBuffer: buf });
   const doc = new DOMParser().parseFromString(html, "text/html");
@@ -152,12 +152,16 @@ const bacaDocx = async (buf: ArrayBuffer): Promise<Jadual> => {
   // gabungkan semua jadual (biasanya satu jadual panjang, atau satu jadual setiap kelas)
   const grid: string[][] = [];
   tables.forEach((t) =>
-    t.querySelectorAll("tr").forEach((tr) => grid.push([...tr.querySelectorAll("td,th")].map((c) => c.textContent || ""))),
+    t.querySelectorAll("tr").forEach((tr) =>
+      grid.push([...tr.querySelectorAll("td,th")].map((c) =>
+        // setiap perenggan dalam sel dipisahkan dengan baris baharu
+        [...c.querySelectorAll("p")].map((p) => p.textContent || "").filter(Boolean).join("\n") || c.textContent || "")),
+    ),
   );
-  return gridKeJadual(grid, "docx");
+  return grid;
 };
 
-const bacaPdf = async (buf: ArrayBuffer): Promise<Jadual> => {
+const bacaPdf = async (buf: ArrayBuffer, headerRe: RegExp = /nama/i): Promise<string[][]> => {
   const pdfjs: any = await import("pdfjs-dist");
   const worker: any = await import("pdfjs-dist/build/pdf.worker.min.mjs?url");
   pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
@@ -187,7 +191,7 @@ const bacaPdf = async (buf: ArrayBuffer): Promise<Jadual> => {
   if (!barisSemua.length) throw new Error("PDF ini tiada teks (mungkin imbasan gambar). Sila guna Excel/Google Sheet.");
 
   // lajur ditentukan oleh kedudukan x baris header
-  const hdr = barisSemua.find((b) => b.some((i) => /nama/i.test(i.s))) ||
+  const hdr = barisSemua.find((b) => b.some((i) => headerRe.test(i.s))) ||
     barisSemua.reduce((a, b) => (b.length > a.length ? b : a));
   const xs = [...hdr].sort((a, b) => a.x - b.x).map((i) => i.x);
   const grid = barisSemua.map((b) => {
@@ -199,25 +203,41 @@ const bacaPdf = async (buf: ArrayBuffer): Promise<Jadual> => {
     }
     return r;
   });
-  return gridKeJadual(grid, "pdf");
+  return grid;
 };
 
-export const muatJadual = async (sumber: Sumber): Promise<Jadual> => {
+const bacaBuf = async (buf: ArrayBuffer, format: string, headerRe?: RegExp) =>
+  format === "pdf" ? bacaPdf(buf, headerRe) : format === "docx" ? bacaDocx(buf) : bacaXlsx(buf, format);
+
+/** Muat jadual mentah (grid) daripada pautan / fail yang disimpan */
+export const muatGrid = async (sumber: Sumber, headerRe?: RegExp): Promise<{ grid: string[][]; format: string }> => {
   // Google Sheet: cuba CSV terus dahulu (laju, tak perlu pelayan)
   const csv = sumber.jenis === "pautan" ? gsheetCsvUrl(sumber.url) : null;
   if (csv) {
     try {
       const r = await fetch(`${csv}&t=${Date.now()}`);
       if (r.ok && !(r.headers.get("content-type") || "").includes("html")) {
-        return await bacaXlsx(await r.arrayBuffer(), "csv");
+        return { grid: await bacaXlsx(await r.arrayBuffer(), "csv"), format: "gsheet" };
       }
     } catch { /* cuba melalui proksi */ }
   }
   const { buf, nama, mime } = await muatTurun(sumber);
   const format = kesanFormat(buf, nama, mime);
-  const j = format === "pdf" ? await bacaPdf(buf) : format === "docx" ? await bacaDocx(buf) : await bacaXlsx(buf, format);
+  return { grid: await bacaBuf(buf, format, headerRe), format };
+};
+
+/** Baca grid terus daripada fail yang dipilih pengguna (tanpa pelayan) */
+export const bacaFailGrid = async (f: File, headerRe?: RegExp): Promise<{ grid: string[][]; format: string }> => {
+  const buf = await f.arrayBuffer();
+  const format = kesanFormat(buf, f.name, f.type);
+  return { grid: await bacaBuf(buf, format, headerRe), format };
+};
+
+export const muatJadual = async (sumber: Sumber): Promise<Jadual> => {
+  const { grid, format } = await muatGrid(sumber);
+  const j = gridKeJadual(grid, format);
   if (!j.rows.length) throw new Error("Tiada data dijumpai dalam fail. Pastikan ada jadual dengan baris tajuk (cth. NAMA).");
-  return { ...j, format: csv ? "gsheet" : format };
+  return j;
 };
 
 // ---------- Padanan lajur ----------

@@ -4,7 +4,9 @@ import Papa from "papaparse";
 import { GoogleGenAI } from "@google/genai";
 import { SumberDataPanel } from "./SumberDataPanel";
 import { EnrolmenMurid } from "./EnrolmenMurid";
-import { muatJadual, ambilKonfig, keGuru, keMurid, sorokKP, type Sumber, type KonfigSumber, type Jadual } from "./dataSource";
+import { TakwimImport } from "./TakwimImport";
+import { takwimDariGrid, ambilTakwim, simpanTakwimPelayan, kategoriAcara, type SumberTakwim } from "./takwim";
+import { muatJadual, muatGrid, ambilKonfig, keGuru, keMurid, sorokKP, type Sumber, type KonfigSumber, type Jadual } from "./dataSource";
 import {
   PieChart,
   Pie,
@@ -219,6 +221,12 @@ type Student = {
   bidang: string;
   jantina?: string;
   kelasSeni?: string;
+};
+
+type SimpanTakwimOpts = {
+  kataLaluan?: string;
+  sumber?: { jenis: "pautan"; url: string; nama?: string } | null;
+  fail?: { nama: string; jenisMime: string; base64: string };
 };
 
 type TakwimEvent = {
@@ -1382,6 +1390,7 @@ const Dashboard = ({
   onOpenWarga,
   takwimEvents,
   refreshTakwim,
+  takwimSumber,
 }: {
   links: WebLink[];
   isLoadingLinks: boolean;
@@ -1394,8 +1403,13 @@ const Dashboard = ({
   onOpenWarga: () => void;
   takwimEvents: TakwimEvent[];
   refreshTakwim: () => void;
+  takwimSumber?: SumberTakwim;
 }) => {
   const [showAttendanceModal, setShowAttendanceModal] = useState(false);
+  const [kategoriTakwim, setKategoriTakwim] = useState("Semua");
+  const senaraiKategori = ["Semua", ...["Pengurusan", "Kurikulum", "HEM", "Kokurikulum", "Kesenian", "Umum"].filter((k) =>
+    takwimEvents.some((e) => kategoriAcara(e) === k))];
+  const takwimDitapis = kategoriTakwim === "Semua" ? takwimEvents : takwimEvents.filter((e) => kategoriAcara(e) === kategoriTakwim);
 
   const chartData = [
     { name: "Hadir", value: attendance.present, color: "#10b981" },
@@ -1457,12 +1471,30 @@ const Dashboard = ({
              >
                <RefreshCw size={16} />
              </button>
+             {takwimSumber && (
+               <a href={takwimSumber.url} target="_blank" rel="noreferrer"
+                 className="px-3 py-1.5 bg-white text-indigo-600 text-[11px] font-bold rounded-xl border border-indigo-100 shadow-sm hover:bg-indigo-50 inline-flex items-center gap-1.5"
+                 title={takwimSumber.nama || "Bahan takwim"}>
+                 <FileText size={14} /> <span className="hidden sm:inline">Bahan Takwim</span>
+               </a>
+             )}
              <span className="px-3 py-1 bg-indigo-50 text-indigo-600 text-[10px] font-bold rounded-full border border-indigo-100 uppercase tracking-wider hidden sm:inline-block">
-               {takwimEvents.length} Acara Dijadualkan
+               {takwimDitapis.length} Acara Dijadualkan
              </span>
           </div>
         </div>
-        <Calendar events={takwimEvents} />
+        {senaraiKategori.length > 2 && (
+          <div className="flex gap-2 overflow-x-auto custom-scrollbar pb-1 -mt-2">
+            {senaraiKategori.map((k) => (
+              <button key={k} onClick={() => setKategoriTakwim(k)}
+                className={`px-3 py-1.5 rounded-full text-[11px] font-bold whitespace-nowrap transition-colors ${
+                  kategoriTakwim === k ? "bg-indigo-600 text-white" : "bg-white text-slate-600 border border-slate-200 hover:border-indigo-300"}`}>
+                {k === "HEM" ? "HEM" : k}{k !== "Semua" && ` (${takwimEvents.filter((e) => kategoriAcara(e) === k).length})`}
+              </button>
+            ))}
+          </div>
+        )}
+        <Calendar events={takwimDitapis} />
       </div>
 
       {/* Upcoming Events List */}
@@ -1472,7 +1504,7 @@ const Dashboard = ({
           Aktiviti Akan Datang
         </h3>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {takwimEvents
+          {takwimDitapis
             .filter(e => new Date(e.date) >= new Date(new Date().setHours(0,0,0,0)))
             .sort((a, b) => a.date.localeCompare(b.date))
             .slice(0, 6)
@@ -1916,6 +1948,7 @@ const AdminPanel = ({
   saveStats,
   takwimEvents,
   saveTakwim,
+  takwimSumber,
   renderSumberData,
 }: {
   links: WebLink[];
@@ -1930,7 +1963,8 @@ const AdminPanel = ({
   saveAnnouncements: (a: Announcement[]) => void;
   saveStats: (s: number) => void;
   takwimEvents: TakwimEvent[];
-  saveTakwim: (e: TakwimEvent[]) => void;
+  saveTakwim: (e: TakwimEvent[], opts?: SimpanTakwimOpts) => Promise<void>;
+  takwimSumber?: SumberTakwim;
   renderSumberData?: (kataLaluan: string) => React.ReactNode;
 }) => {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -2026,7 +2060,7 @@ const AdminPanel = ({
                    <span className="text-[10px] font-bold text-red-600 uppercase">Pasti?</span>
                    <button
                      onClick={() => {
-                       saveTakwim([]);
+                       saveTakwim([], { kataLaluan: password }).catch((e) => alert(e.message));
                        setShowConfirmDelete(false);
                      }}
                      className="p-2 px-4 bg-red-600 text-white text-xs font-bold rounded-xl hover:bg-red-700 transition-colors"
@@ -2051,145 +2085,18 @@ const AdminPanel = ({
             </div>
           </div>
           
-          <div className="p-6 neu-inset rounded-2xl bg-indigo-50/30 flex flex-col md:flex-row items-center gap-6">
-            <div className="flex-1">
-              <p className="font-bold text-indigo-900 mb-1">Muat Naik Fail CSV Takwim</p>
-              <p className="text-xs text-indigo-700 leading-relaxed">
-                Muat naik fail CSV dengan format: <b>Tarikh (YYYY-MM-DD), Tajuk, Jenis (Cuti/Program/Peperiksaan/Lain-lain), Deskripsi</b>.
-                Sistem akan memproses data dan memaparkannya di kalendar Utama.
-              </p>
-            </div>
-            <div className="shrink-0">
-              <label className="flex items-center gap-2 px-6 py-3 neu-icon-wrapper text-indigo-600 rounded-xl font-bold cursor-pointer hover:scale-105 transition-transform">
-                <Upload size={20} />
-                <span>Pilih Fail CSV</span>
-                <input 
-                  type="file" 
-                  accept=".csv" 
-                  className="hidden" 
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (file) {
-                      Papa.parse(file, {
-                        header: false,
-                        skipEmptyLines: true,
-                        complete: (results) => {
-                          if (!results.data || results.data.length === 0) {
-                            alert("Fail CSV kosong atau tidak dapat dibaca.");
-                            return;
-                          }
-
-                          let rows = results.data as string[][];
-                          
-                          // If PapaParse failed to split columns (only 1 column found), try manual split by tab or semicolon
-                          if (rows.length > 0 && rows[0].length === 1) {
-                            if (rows[0][0].includes('\t')) {
-                              rows = rows.map(r => r[0].split('\t'));
-                            } else if (rows[0][0].includes(';')) {
-                              rows = rows.map(r => r[0].split(';'));
-                            }
-                          }
-
-                          // Find the header row (the one containing 'tarikh' or 'date')
-                          let headerIdx = -1;
-                          for (let i = 0; i < Math.min(rows.length, 50); i++) {
-                            const row = rows[i].map(c => String(c).toLowerCase().trim());
-                            if (row.some(c => c === 'tarikh' || c === 'date' || c.includes('tarikh') || c.includes('tkh'))) {
-                              headerIdx = i;
-                              break;
-                            }
-                          }
-
-                          if (headerIdx === -1) {
-                            // Fallback: if no header found, assume row 0 if it looks like it has dates
-                            headerIdx = 0;
-                          }
-
-                          // Normalize headers: remove non-alphanumeric characters for better matching
-                          const normalize = (s: string) => String(s).toLowerCase().replace(/[^a-z0-9]/g, '').trim();
-                          const headers = rows[headerIdx].map(h => normalize(h));
-                          const dataRows = rows.slice(headerIdx + 1);
-
-                          const parsedEvents: TakwimEvent[] = [];
-                          
-                          dataRows.forEach((row, rowIdx) => {
-                            const dateIdx = headers.findIndex(h => h.includes('tarikh') || h.includes('date'));
-                            if (dateIdx === -1 || !row[dateIdx]) return;
-                            
-                            const rawDate = String(row[dateIdx]).trim();
-                            if (!rawDate || rawDate === "" || rawDate === "-") return;
-
-                            const isoDate = parseDateToISO(rawDate);
-                            if (!isoDate) return;
-
-                            // Specific columns to check for events
-                            const deptColumns = [
-                              { keywords: ['pengurusan', 'pentadbiran', 'admin'], label: 'Pengurusan', type: 'Lain-lain' },
-                              { keywords: ['kurikulum', 'akademik', 'akdmk'], label: 'Kurikulum', type: 'Program' },
-                              { keywords: ['hem', 'hal ehwal murid'], label: 'HEM', type: 'Program' },
-                              { keywords: ['kokurikulum', 'koko', 'sukan', 'ko-ku'], label: 'Kokurikulum', type: 'Program' },
-                              { keywords: ['kesenian', 'seni'], label: 'Kesenian', type: 'Program' },
-                              { keywords: ['aktiviti', 'perkara', 'acara', 'tajuk', 'program', 'keterangan', 'peristiwa', 'catatan'], label: 'Umum', type: 'Program' }
-                            ];
-
-                            deptColumns.forEach(dept => {
-                              const colIdx = headers.findIndex(h => dept.keywords.some(kw => h.includes(normalize(kw))));
-                              if (colIdx !== -1 && row[colIdx]) {
-                                const content = String(row[colIdx]).trim();
-                                
-                                // Skip if empty or just a dash or "tiada"
-                                if (!content || content === "" || content === "-" || content.toLowerCase() === "tiada" || content.toLowerCase() === "n/a") return;
-
-                                // Determine type based on content keywords
-                                let finalType = dept.type;
-                                const lowerContent = content.toLowerCase();
-                                if (lowerContent.includes("cuti") || lowerContent.includes("perayaan") || lowerContent.includes("holiday")) finalType = "Cuti";
-                                else if (lowerContent.includes("peperiksaan") || lowerContent.includes("ujian") || lowerContent.includes("assessment") || lowerContent.includes("pentaksiran") || lowerContent.includes("exam")) finalType = "Peperiksaan";
-                                else if (lowerContent.includes("mesyuarat") || lowerContent.includes("taklimat") || lowerContent.includes("ladap") || lowerContent.includes("bengkel")) finalType = "Lain-lain";
-
-                                // Avoid duplicates if multiple columns match the same content for the same date
-                                const isDuplicate = parsedEvents.some(e => e.date === isoDate && e.title === content);
-                                if (!isDuplicate) {
-                                  parsedEvents.push({
-                                    id: `csv-${Date.now()}-${rowIdx}-${dept.label}-${Math.random().toString(36).substr(2, 5)}`,
-                                    title: content,
-                                    date: isoDate,
-                                    type: finalType as any,
-                                    description: `Jabatan: ${dept.label}`
-                                  });
-                                }
-                              }
-                            });
-                          });
-                          
-                          if (parsedEvents.length > 0) {
-                            saveTakwim([...takwimEvents, ...parsedEvents]);
-                            alert(`Berjaya memuat naik ${parsedEvents.length} acara.`);
-                          } else {
-                            alert("Tiada data acara sah dijumpai. Sila pastikan fail CSV mempunyai kolum 'Tarikh' dan kolum aktiviti (seperti Pengurusan, Kurikulum, HEM, Kokurikulum atau Aktiviti).");
-                          }
-                          
-                          // Reset file input so the same file can be uploaded again
-                          if (e.target) {
-                            e.target.value = '';
-                          }
-                        },
-                        error: (err) => {
-                          alert(`Ralat memproses CSV: ${err.message}`);
-                        }
-                      });
-                    }
-                  }}
-                />
-              </label>
-            </div>
-          </div>
+          <TakwimImport
+            takwimEvents={takwimEvents}
+            sumber={takwimSumber}
+            onSimpan={(ev, extra) => saveTakwim(ev, { kataLaluan: password, ...extra })}
+          />
 
           <div className="max-h-[400px] overflow-y-auto custom-scrollbar pr-2">
             <table className="w-full text-left border-collapse">
               <thead className="sticky top-0 bg-white z-10">
                 <tr className="border-b border-white/40">
                   <th className="p-4 font-bold text-gray-500 uppercase tracking-wider text-[10px]">Tarikh</th>
+                  <th className="p-4 font-bold text-gray-500 uppercase tracking-wider text-[10px]">Kategori</th>
                   <th className="p-4 font-bold text-gray-500 uppercase tracking-wider text-[10px]">Tajuk</th>
                   <th className="p-4 font-bold text-gray-500 uppercase tracking-wider text-[10px]">Jenis</th>
                   <th className="p-4 font-bold text-gray-500 uppercase tracking-wider text-[10px] text-right">Tindakan</th>
@@ -2200,6 +2107,7 @@ const AdminPanel = ({
                   [...takwimEvents].sort((a,b) => a.date.localeCompare(b.date)).map((event) => (
                     <tr key={event.id} className="border-b border-white/20 hover:bg-white/30 transition-colors">
                       <td className="p-4 text-xs font-medium text-gray-600">{formatDate(event.date)}</td>
+                      <td className="p-4 text-[10px] font-bold text-indigo-600 uppercase whitespace-nowrap">{kategoriAcara(event)}</td>
                       <td className="p-4 text-xs font-bold text-gray-800">{event.title}</td>
                       <td className="p-4">
                         <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${
@@ -2213,7 +2121,7 @@ const AdminPanel = ({
                       </td>
                       <td className="p-4 text-right">
                         <button 
-                          onClick={() => saveTakwim(takwimEvents.filter(e => e.id !== event.id))}
+                          onClick={() => saveTakwim(takwimEvents.filter(e => e.id !== event.id), { kataLaluan: password }).catch((er) => alert(er.message))}
                           className="p-2 text-red-500 hover:bg-red-50 rounded-lg transition-colors"
                         >
                           <Trash2 size={14} />
@@ -2223,8 +2131,8 @@ const AdminPanel = ({
                   ))
                 ) : (
                   <tr>
-                    <td colSpan={4} className="p-8 text-center text-gray-400 text-sm italic">
-                      Tiada data takwim. Sila muat naik fail CSV.
+                    <td colSpan={5} className="p-8 text-center text-gray-400 text-sm italic">
+                      Tiada data takwim. Sila muat naik bahan takwim.
                     </td>
                   </tr>
                 )}
@@ -3086,146 +2994,50 @@ export default function App() {
   const [activeTab, setActiveTab] = useState("dashboard");
   const [takwimEvents, setTakwimEvents] = useState<TakwimEvent[]>([]);
 
+  const [takwimSumber, setTakwimSumber] = useState<SumberTakwim | undefined>(undefined);
+
+  // Takwim: utamakan simpanan pelayan (Netlify); jika kosong / tiada, baca Google Sheet takwim
   const fetchTakwim = async () => {
-    try {
-      const res = await fetch("/api/takwim");
-      if (res.ok) {
-        const data = await res.json();
-        if (data && data.length > 0) {
-          setTakwimEvents(data);
-        } else {
-          // If local DB is empty, try fetching from Google Sheet
-          fetchTakwimFromSheet();
-        }
-      }
-    } catch (e) {
-      console.error("Failed to fetch takwim:", e);
-      fetchTakwimFromSheet();
+    const d = await ambilTakwim();
+    if (d && d.events.length) {
+      setTakwimEvents(d.events as TakwimEvent[]);
+      setTakwimSumber(d.sumber);
+      return;
     }
+    if (d?.sumber) setTakwimSumber(d.sumber);
+    await fetchTakwimFromSheet();
   };
 
   const fetchTakwimFromSheet = async () => {
     try {
-      const response = await fetch(GOOGLE_SHEET_CSV_URL_TAKWIM_READ);
-      const csvText = await response.text();
-      
-      Papa.parse(csvText, {
-        header: false,
-        skipEmptyLines: true,
-        complete: (results) => {
-          if (!results.data || results.data.length === 0) return;
-
-          let rows = results.data as string[][];
-          
-          if (rows.length > 0 && rows[0].length === 1) {
-            if (rows[0][0].includes('\t')) rows = rows.map(r => r[0].split('\t'));
-            else if (rows[0][0].includes(';')) rows = rows.map(r => r[0].split(';'));
-          }
-
-          let headerIdx = -1;
-          for (let i = 0; i < Math.min(rows.length, 50); i++) {
-            const row = rows[i].map(c => String(c).toLowerCase().trim());
-            if (row.some(c => c === 'tarikh' || c === 'date' || c.includes('tarikh') || c.includes('tkh'))) {
-              headerIdx = i;
-              break;
-            }
-          }
-
-          if (headerIdx === -1) headerIdx = 0;
-
-          const normalize = (s: string) => String(s).toLowerCase().replace(/[^a-z0-9]/g, '').trim();
-          const headers = rows[headerIdx].map(h => normalize(h));
-          const dataRows = rows.slice(headerIdx + 1);
-
-          const parsedEvents: TakwimEvent[] = [];
-          
-          dataRows.forEach((row, rowIdx) => {
-            const dateIdx = headers.findIndex(h => h.includes('tarikh') || h.includes('date'));
-            if (dateIdx === -1 || !row[dateIdx]) return;
-            
-            const rawDate = String(row[dateIdx]).trim();
-            if (!rawDate || rawDate === "" || rawDate === "-") return;
-
-            const isoDate = parseDateToISO(rawDate);
-            if (!isoDate) return;
-
-            const deptColumns = [
-              { keywords: ['pengurusan', 'pentadbiran', 'admin'], label: 'Pengurusan', type: 'Lain-lain' },
-              { keywords: ['kurikulum', 'akademik', 'akdmk'], label: 'Kurikulum', type: 'Program' },
-              { keywords: ['hem', 'hal ehwal murid'], label: 'HEM', type: 'Program' },
-              { keywords: ['kokurikulum', 'koko', 'sukan', 'ko-ku'], label: 'Kokurikulum', type: 'Program' },
-              { keywords: ['kesenian', 'seni'], label: 'Kesenian', type: 'Program' },
-              { keywords: ['aktiviti', 'perkara', 'acara', 'tajuk', 'program', 'keterangan', 'peristiwa', 'catatan'], label: 'Umum', type: 'Program' }
-            ];
-
-            deptColumns.forEach(dept => {
-              const colIdx = headers.findIndex(h => dept.keywords.some(kw => h.includes(normalize(kw))));
-              if (colIdx !== -1 && row[colIdx]) {
-                const content = String(row[colIdx]).trim();
-                if (!content || content === "" || content === "-" || content.toLowerCase() === "tiada" || content.toLowerCase() === "n/a") return;
-
-                let finalType = dept.type;
-                const lowerContent = content.toLowerCase();
-                if (lowerContent.includes("cuti") || lowerContent.includes("perayaan") || lowerContent.includes("holiday")) finalType = "Cuti";
-                else if (lowerContent.includes("peperiksaan") || lowerContent.includes("ujian") || lowerContent.includes("assessment") || lowerContent.includes("pentaksiran") || lowerContent.includes("exam")) finalType = "Peperiksaan";
-                else if (lowerContent.includes("mesyuarat") || lowerContent.includes("taklimat") || lowerContent.includes("ladap") || lowerContent.includes("bengkel")) finalType = "Lain-lain";
-
-                const isDuplicate = parsedEvents.some(e => e.date === isoDate && e.title === content);
-                if (!isDuplicate) {
-                  parsedEvents.push({
-                    id: `sheet-${rowIdx}-${dept.label}-${Math.random().toString(36).substr(2, 5)}`,
-                    title: content,
-                    date: isoDate,
-                    type: finalType as any,
-                    description: `Jabatan: ${dept.label}`
-                  });
-                }
-              }
-            });
-          });
-          
-          if (parsedEvents.length > 0) {
-            setTakwimEvents(parsedEvents);
-          }
-        }
-      });
+      const { grid } = await muatGrid(
+        { jenis: "pautan", url: GOOGLE_SHEET_CSV_URL_TAKWIM_READ, format: "gsheet", dikemaskini: "" },
+        /tarikh|^tkh|^date$/i,
+      );
+      const { acara } = takwimDariGrid(grid, 2026);
+      if (acara.length) setTakwimEvents(acara as TakwimEvent[]);
     } catch (e) {
       console.error("Error fetching takwim from sheet:", e);
     }
   };
 
-  // Load Takwim from Server
   useEffect(() => {
     fetchTakwim();
   }, []);
 
-  const saveTakwim = async (events: TakwimEvent[]) => {
-    setTakwimEvents(events);
-    try {
-      // 1. Save locally to database
-      await fetch("/api/takwim", {
+  const saveTakwim = async (events: TakwimEvent[], opts: SimpanTakwimOpts = {}) => {
+    const { kataLaluan = "", ...extra } = opts;
+    const hasil = await simpanTakwimPelayan(kataLaluan, { events, ...extra });
+    setTakwimEvents((hasil.events || events) as TakwimEvent[]);
+    if ("sumber" in hasil) setTakwimSumber(hasil.sumber);
+    // Segerak ke Google Sheet takwim (jika skrip GAS tersedia)
+    if (GOOGLE_SCRIPT_URL_TAKWIM) {
+      fetch(GOOGLE_SCRIPT_URL_TAKWIM, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        mode: "no-cors",
+        headers: { "Content-Type": "text/plain" },
         body: JSON.stringify({ events }),
-      });
-
-      // 2. Sync to Google Sheet if script URL is provided
-      if (GOOGLE_SCRIPT_URL_TAKWIM) {
-        try {
-          // Use text/plain to avoid CORS preflight issues with GAS
-          await fetch(GOOGLE_SCRIPT_URL_TAKWIM, {
-            method: "POST",
-            mode: "no-cors",
-            headers: { "Content-Type": "text/plain" },
-            body: JSON.stringify({ events }),
-          });
-          console.log("Takwim sync request sent to Google Sheet");
-        } catch (sheetError) {
-          console.error("Error syncing takwim to Google Sheet:", sheetError);
-        }
-      }
-    } catch (e) {
-      console.error("Failed to save takwim:", e);
+      }).catch((e) => console.error("Error syncing takwim to Google Sheet:", e));
     }
   };
   const [isDarkMode, setIsDarkMode] = useState(() => {
@@ -3919,7 +3731,8 @@ export default function App() {
                    teachersError={teachersError}
                    onOpenWarga={() => setShowWargaSSEMJ(true)}
                    takwimEvents={takwimEvents}
-                   refreshTakwim={fetchTakwimFromSheet}
+                   refreshTakwim={fetchTakwim}
+                   takwimSumber={takwimSumber}
                  />
                )}
                {activeTab === "murid" && (
@@ -3959,6 +3772,7 @@ export default function App() {
                    saveStats={saveStats}
                    takwimEvents={takwimEvents}
                    saveTakwim={saveTakwim}
+                   takwimSumber={takwimSumber}
                    renderSumberData={(kataLaluan: string) => (
                      <SumberDataPanel
                        kataLaluan={kataLaluan}
