@@ -245,6 +245,21 @@ export const jantinaDariKP = (kp: string): string => {
   return Number(d[11]) % 2 ? "Lelaki" : "Perempuan";
 };
 
+/** "L" / "Lelaki" / "M" -> LELAKI, "P" / "Perempuan" / "F" -> PEREMPUAN */
+export const normalJantina = (v: string): string => {
+  const x = v.trim().toUpperCase();
+  if (!x) return "";
+  if (["L", "LELAKI", "M", "MALE", "LAKI-LAKI"].includes(x)) return "LELAKI";
+  if (["P", "PEREMPUAN", "F", "FEMALE", "W", "WANITA"].includes(x)) return "PEREMPUAN";
+  return x;
+};
+
+/** Sorok No. KP untuk paparan: 121025-XX-XXXX */
+export const sorokKP = (kp: string): string => {
+  const d = kp.replace(/\D/g, "");
+  return d.length === 12 ? `${d.slice(0, 6)}-XX-XXXX` : kp ? "XXXX" : "";
+};
+
 export const labelFormat: Record<string, string> = {
   gsheet: "Google Sheet", xlsx: "Excel", csv: "CSV", pdf: "PDF", docx: "Word", auto: "Fail",
 };
@@ -280,14 +295,21 @@ export const keMurid = (j: Jadual) => {
     tingkatan: cariLajur(h, ["tingkatan", "kelas"], ["tingkatan", "kelas"]),
     kp: cariLajur(h, ["kad pengenalan", "no kp", "no. kp", "kp", "ic", "mykad"], ["kadpengenalan", "mykad"]),
     bidang: cariLajur(h, ["bidang", "aliran", "opsyen"], ["bidang"]),
+    jantina: cariLajur(h, ["jantina", "gender", "sex"], ["jantina"]),
+    kelasSeni: cariLajur(h, ["kelas seni", "kumpulan", "kumpulan seni"], ["kelasseni", "kumpulan"]),
   };
   return j.rows
-    .map((r) => ({
-      daftarMurid: (c.daftar && r[c.daftar]) || "",
-      nama: (c.nama && r[c.nama]) || "",
-      tingkatan: (c.tingkatan && r[c.tingkatan]) || "",
-      kadPengenalan: (c.kp && r[c.kp]) || "",
-      bidang: (c.bidang && r[c.bidang]) || "",
-    }))
+    .map((r) => {
+      const kp = (c.kp && r[c.kp]) || "";
+      return {
+        daftarMurid: (c.daftar && r[c.daftar]) || "",
+        nama: (c.nama && r[c.nama]) || "",
+        tingkatan: (c.tingkatan && r[c.tingkatan]) || "",
+        kadPengenalan: kp,
+        bidang: (c.bidang && r[c.bidang]) || "",
+        jantina: normalJantina((c.jantina && r[c.jantina]) || "") || jantinaDariKP(kp).toUpperCase(),
+        kelasSeni: (c.kelasSeni && r[c.kelasSeni]) || "",
+      };
+    })
     .filter((m) => m.nama);
 };

@@ -7,7 +7,7 @@ import {
   Search, Printer, CheckCircle2, AlertTriangle, Loader2, BarChart3,
 } from "lucide-react";
 import {
-  Jadual, KonfigSumber, Sumber, simpanKonfig, failKeBase64, cariLajur, lajurNama, jantinaDariKP, labelFormat,
+  Jadual, KonfigSumber, Sumber, simpanKonfig, failKeBase64, cariLajur, lajurNama, jantinaDariKP, labelFormat, normalJantina,
 } from "./dataSource";
 
 type Jenis = "guru" | "murid";
@@ -60,6 +60,11 @@ export const janaStatistik = (j: Jadual) => {
         kelas = "Tingkatan";
       }
     }
+  }
+  // Seragamkan jantina (L/P -> LELAKI/PEREMPUAN)
+  if (jantina && j.headers.includes(jantina)) {
+    const jl = jantina;
+    rows = rows.map((r) => ({ ...r, [jl]: normalJantina(r[jl] || "") }));
   }
   const headers = [...tambahan, ...j.headers];
   for (const h of headers) {

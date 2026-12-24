@@ -3,7 +3,8 @@ import { motion, AnimatePresence } from "motion/react";
 import Papa from "papaparse";
 import { GoogleGenAI } from "@google/genai";
 import { SumberDataPanel } from "./SumberDataPanel";
-import { muatJadual, ambilKonfig, keGuru, keMurid, type Sumber, type KonfigSumber, type Jadual } from "./dataSource";
+import { EnrolmenMurid } from "./EnrolmenMurid";
+import { muatJadual, ambilKonfig, keGuru, keMurid, sorokKP, type Sumber, type KonfigSumber, type Jadual } from "./dataSource";
 import {
   PieChart,
   Pie,
@@ -216,6 +217,8 @@ type Student = {
   tingkatan: string;
   kadPengenalan: string;
   bidang: string;
+  jantina?: string;
+  kelasSeni?: string;
 };
 
 type TakwimEvent = {
@@ -259,7 +262,9 @@ const GOOGLE_SHEET_ID_TEACHERS = "14Yyc8l_ZbJSdad-Nz6BrT56eHt92rISJ2ApFs9EB7N0";
 const GOOGLE_SHEET_ERPH_GURU = "https://docs.google.com/spreadsheets/d/1QFdMcxy_vDHTJndCgRepmetFSO5d50j0mjWfonwf3BM/edit?gid=1195964566#gid=1195964566";
 const GOOGLE_SHEET_CSV_URL_TEACHERS = `https://docs.google.com/spreadsheets/d/1QFdMcxy_vDHTJndCgRepmetFSO5d50j0mjWfonwf3BM/export?format=csv&gid=1195964566`;
 const GOOGLE_SHEET_CSV_URL_KEBERADAAN = `https://docs.google.com/spreadsheets/d/${GOOGLE_SHEET_ID_TEACHERS}/export?format=csv&gid=2096914617`;
-const GOOGLE_SHEET_CSV_URL_MURID = `https://docs.google.com/spreadsheets/d/12Ye1hVZJEouk1svCCQTdh09FWYibFsCn4QQI6wcgqiI/export?format=csv&gid=0`;
+// Data murid diambil terus daripada sistem Rekod Maklumat Murid (muridssemj.vercel.app)
+const URL_SISTEM_MURID = "https://muridssemj.vercel.app/";
+const GOOGLE_SHEET_CSV_URL_MURID = "https://muridssemj.vercel.app/students.csv";
 const GOOGLE_SHEET_CSV_URL_TAKWIM_READ = `https://docs.google.com/spreadsheets/d/1z-DEblbpyLRGb1-RxRubXSViWUM_dX2CIj-ugj53atw/export?format=csv&gid=0`;
 
 // Google Apps Script Web App URL for Takwim (Replace this after deployment)
@@ -2880,11 +2885,14 @@ const KeberadaanForm = ({ teachers, attendance }: { teachers: Teacher[], attenda
   );
 };
 
-const SenaraiMurid = ({ students, isLoading, error, onTransfer }: { students: Student[], isLoading: boolean, error: string, onTransfer: (id: string) => void }) => {
+const SenaraiMurid = ({ students, isLoading, error, onTransfer, sumberLabel }: { students: Student[], isLoading: boolean, error: string, onTransfer: (id: string) => void, sumberLabel?: string }) => {
   const [filterTingkatan, setFilterTingkatan] = useState("");
   const [filterBidang, setFilterBidang] = useState("");
+  const [filterJantina, setFilterJantina] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const adaDaftar = students.some((s) => s.daftarMurid);
+  const adaSeni = students.some((s) => s.kelasSeni);
 
   const uniqueTingkatan = Array.from(new Set(students.map(s => s.tingkatan).filter(Boolean))).sort();
   const uniqueBidang = Array.from(new Set(students.map(s => s.bidang).filter(Boolean))).sort();
@@ -2892,23 +2900,10 @@ const SenaraiMurid = ({ students, isLoading, error, onTransfer }: { students: St
   const filteredStudents = students.filter(s => {
     const matchTingkatan = filterTingkatan ? s.tingkatan === filterTingkatan : true;
     const matchBidang = filterBidang ? s.bidang === filterBidang : true;
+    const matchJantina = filterJantina ? s.jantina === filterJantina : true;
     const matchSearch = searchTerm ? s.nama.toLowerCase().includes(searchTerm.toLowerCase()) : true;
-    return matchTingkatan && matchBidang && matchSearch;
+    return matchTingkatan && matchBidang && matchJantina && matchSearch;
   });
-
-  // Statistics
-  const statsByTingkatan = students.reduce((acc, curr) => {
-    if (curr.tingkatan) {
-      acc[curr.tingkatan] = (acc[curr.tingkatan] || 0) + 1;
-    }
-    return acc;
-  }, {} as Record<string, number>);
-
-  const chartData = Object.entries(statsByTingkatan)
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([name, value]) => ({ name, value }));
-
-  const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#06b6d4'];
 
   const handleCopy = (text: string, id: string) => {
     navigator.clipboard.writeText(text);
@@ -2932,51 +2927,25 @@ const SenaraiMurid = ({ students, isLoading, error, onTransfer }: { students: St
         <h2 className="text-2xl font-bold text-gray-800">
           Senarai Murid
         </h2>
+        <a href={URL_SISTEM_MURID} target="_blank" rel="noreferrer"
+          className="ml-auto inline-flex items-center gap-1.5 px-4 py-2 neu-button text-blue-600 text-xs font-bold">
+          Buka Rekod Maklumat Murid <ExternalLink size={14} />
+        </a>
       </div>
 
       {error && (
         <div className="p-4 bg-red-50 text-red-600 rounded-xl text-sm border border-red-100">
           {error}
-          <p className="mt-2 text-xs">Sila pastikan URL Google Sheet untuk data murid telah dikonfigurasi dengan betul dalam kod (cari GOOGLE_SHEET_CSV_URL_MURID).</p>
+          <p className="mt-2 text-xs">Data murid diambil daripada sistem Rekod Maklumat Murid (muridssemj.vercel.app). Pastikan sistem tersebut boleh dibuka.</p>
         </div>
       )}
 
-      {/* Statistics */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="neu-glass p-6 flex flex-col justify-center items-center text-center">
-          <div className="w-20 h-20 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center mb-4 shadow-inner">
-            <Users size={40} />
-          </div>
-          <p className="text-sm font-bold text-slate-500 uppercase tracking-widest mb-2">Jumlah Keseluruhan Murid</p>
-          <p className="text-5xl font-black text-slate-800">{students.length}</p>
-        </div>
-
-        <div className="lg:col-span-2 neu-glass p-6">
-          <h3 className="text-sm font-bold text-slate-500 uppercase tracking-widest mb-6">Statistik Mengikut Tingkatan</h3>
-          <div className="h-64 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
-                <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#64748b', fontWeight: 600 }} />
-                <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#64748b' }} />
-                <RechartsTooltip 
-                  cursor={{ fill: '#f1f5f9' }}
-                  contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1)' }}
-                />
-                <Bar dataKey="value" radius={[6, 6, 0, 0]}>
-                  {chartData.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-      </div>
+      {/* Enrolmen */}
+      {!isLoading && <EnrolmenMurid students={students} sumber={sumberLabel} />}
 
       {/* Filters */}
       <div className="neu-glass p-6 space-y-4">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
           <div>
             <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">Cari Nama</label>
             <div className="relative">
@@ -3012,6 +2981,18 @@ const SenaraiMurid = ({ students, isLoading, error, onTransfer }: { students: St
               {uniqueBidang.map(b => <option key={b} value={b}>{b}</option>)}
             </select>
           </div>
+          <div>
+            <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">Filter Jantina</label>
+            <select
+              value={filterJantina}
+              onChange={e => setFilterJantina(e.target.value)}
+              className="w-full px-4 py-2.5 neu-input text-sm font-medium"
+            >
+              <option value="">Semua Jantina</option>
+              <option value="LELAKI">Lelaki</option>
+              <option value="PEREMPUAN">Perempuan</option>
+            </select>
+          </div>
         </div>
       </div>
 
@@ -3032,9 +3013,11 @@ const SenaraiMurid = ({ students, isLoading, error, onTransfer }: { students: St
             <thead>
               <tr className="border-b border-white/40 bg-slate-50/50">
                 <th className="p-4 font-bold text-slate-500 uppercase tracking-wider text-[10px]">Bil</th>
-                <th className="p-4 font-bold text-slate-500 uppercase tracking-wider text-[10px]">Daftar Murid</th>
+                {adaDaftar && <th className="p-4 font-bold text-slate-500 uppercase tracking-wider text-[10px]">Daftar Murid</th>}
                 <th className="p-4 font-bold text-slate-500 uppercase tracking-wider text-[10px]">Nama</th>
                 <th className="p-4 font-bold text-slate-500 uppercase tracking-wider text-[10px]">Tingkatan</th>
+                {adaSeni && <th className="p-4 font-bold text-slate-500 uppercase tracking-wider text-[10px]">Kelas Seni</th>}
+                <th className="p-4 font-bold text-slate-500 uppercase tracking-wider text-[10px]">Jantina</th>
                 <th className="p-4 font-bold text-slate-500 uppercase tracking-wider text-[10px]">Kad Pengenalan</th>
                 <th className="p-4 font-bold text-slate-500 uppercase tracking-wider text-[10px]">Bidang</th>
                 <th className="p-4 font-bold text-slate-500 uppercase tracking-wider text-[10px] text-right">Tindakan</th>
@@ -3043,7 +3026,7 @@ const SenaraiMurid = ({ students, isLoading, error, onTransfer }: { students: St
             <tbody>
               {isLoading ? (
                 <tr>
-                  <td colSpan={7} className="p-8 text-center text-slate-500">
+                  <td colSpan={9} className="p-8 text-center text-slate-500">
                     <RefreshCw className="animate-spin inline-block mr-2" size={16} /> Memuat turun data...
                   </td>
                 </tr>
@@ -3051,12 +3034,14 @@ const SenaraiMurid = ({ students, isLoading, error, onTransfer }: { students: St
                 filteredStudents.map((student, index) => (
                   <tr key={index} className="border-b border-white/20 hover:bg-white/40 transition-colors">
                     <td className="p-4 text-xs font-medium text-slate-500">{index + 1}</td>
-                    <td className="p-4 text-xs font-medium text-slate-600">{student.daftarMurid}</td>
+                    {adaDaftar && <td className="p-4 text-xs font-medium text-slate-600">{student.daftarMurid}</td>}
                     <td className="p-4 text-sm font-bold text-slate-800">{student.nama}</td>
                     <td className="p-4 text-xs font-bold text-indigo-600">
                       <span className="bg-indigo-50 px-2 py-1 rounded-md border border-indigo-100">{student.tingkatan}</span>
                     </td>
-                    <td className="p-4 text-xs font-medium text-slate-600">{student.kadPengenalan}</td>
+                    {adaSeni && <td className="p-4 text-xs font-medium text-slate-600 whitespace-nowrap">{student.kelasSeni}</td>}
+                    <td className="p-4 text-xs font-medium text-slate-600">{student.jantina === "LELAKI" ? "L" : student.jantina === "PEREMPUAN" ? "P" : ""}</td>
+                    <td className="p-4 text-xs font-medium text-slate-600 whitespace-nowrap">{sorokKP(student.kadPengenalan)}</td>
                     <td className="p-4 text-xs font-medium text-slate-600">{student.bidang}</td>
                     <td className="p-4 text-right">
                       <div className="flex items-center justify-end gap-2">
@@ -3084,7 +3069,7 @@ const SenaraiMurid = ({ students, isLoading, error, onTransfer }: { students: St
                 ))
               ) : (
                 <tr>
-                  <td colSpan={7} className="p-8 text-center text-slate-500 font-medium">
+                  <td colSpan={9} className="p-8 text-center text-slate-500 font-medium">
                     Tiada rekod murid dijumpai.
                   </td>
                 </tr>
@@ -3369,7 +3354,7 @@ export default function App() {
 
   // --- Sumber data guru / murid (dikongsi admin; jika tiada, guna Google Sheet asal) ---
   const SUMBER_ASAL_GURU: Sumber = { jenis: "pautan", url: GOOGLE_SHEET_CSV_URL_TEACHERS, format: "gsheet", dikemaskini: "" };
-  const SUMBER_ASAL_MURID: Sumber = { jenis: "pautan", url: GOOGLE_SHEET_CSV_URL_MURID, format: "gsheet", dikemaskini: "" };
+  const SUMBER_ASAL_MURID: Sumber = { jenis: "pautan", url: GOOGLE_SHEET_CSV_URL_MURID, format: "csv", dikemaskini: "" };
 
   const fetchTeachersFromSheet = async (konfig?: KonfigSumber) => {
     setTeachersError("");
@@ -3943,6 +3928,7 @@ export default function App() {
                    isLoading={isLoadingStudents} 
                    error={studentsError} 
                    onTransfer={handleTransferStudent}
+                   sumberLabel={konfigSumber.murid ? (konfigSumber.murid.namaFail || "sumber yang ditetapkan admin") : "Rekod Maklumat Murid (muridssemj.vercel.app)"}
                  />
                )}
                {activeTab === "pautan" && (
