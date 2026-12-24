@@ -7,6 +7,7 @@ import { EnrolmenMurid } from "./EnrolmenMurid";
 import { AplikasiCarousel } from "./AplikasiCarousel";
 import { TakwimBento } from "./TakwimBento";
 import { RuangPesanan } from "./RuangPesanan";
+import { PesananTerkini, ChatTerapung } from "./ChatPesanan";
 import { UrusIkonAplikasi } from "./UrusIkonAplikasi";
 import { ambilIkon, ikonSimpanan, type PetaIkon } from "./ikonAplikasi";
 import { TakwimImport } from "./TakwimImport";
@@ -1482,8 +1483,8 @@ const Dashboard = ({
         )}
       </AnimatePresence>
 
-      {/* Ruang Pesanan Guru - dipaparkan paling atas supaya semua guru nampak */}
-      <RuangPesanan gambarUrl={getDirectImageUrl} ringkas />
+      {/* Ruang Pesanan Guru: satu baris pesanan terkini (klik untuk buka chat) */}
+      <PesananTerkini gambarUrl={getDirectImageUrl} />
 
       {/* Hero Banner */}
       <div className="relative w-full p-8 rounded-3xl bg-gradient-to-r from-violet-500 to-purple-500 text-white overflow-hidden shadow-lg mb-8">
@@ -3731,6 +3732,9 @@ export default function App() {
            </AnimatePresence>
         </main>
       </div>
+
+      {/* Chat terapung Ruang Pesanan Guru (disorok semasa aplikasi dibuka) */}
+      <ChatTerapung gambarUrl={getDirectImageUrl} sembunyi={!!activeApp} />
 
       {/* Warga SSEMJ Modal */}
       <AnimatePresence>

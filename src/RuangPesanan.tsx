@@ -2,19 +2,19 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { MessagesSquare, Send, LogIn, LogOut, Reply, Trash2, Loader2, RefreshCw, User, X, ChevronLeft, ChevronRight } from "lucide-react";
 import { apiUrl } from "./dataSource";
 
-type Mesej = { id: string; pid: string; nama: string; gambar: string; bidang: string; teks: string; masa: string };
-type Benang = Mesej & { balasan: Mesej[] };
-type Sesi = { token: string; guru: { nama: string; gambar: string; bidang: string; pid: string; moderator?: boolean } };
+export type Mesej = { id: string; pid: string; nama: string; gambar: string; bidang: string; teks: string; masa: string };
+export type Benang = Mesej & { balasan: Mesej[] };
+export type Sesi = { token: string; guru: { nama: string; gambar: string; bidang: string; pid: string; moderator?: boolean } };
 
 const KUNCI_SESI = "s1sten-sesi-pesanan";
-const bacaSesi = (): Sesi | null => {
+export const bacaSesi = (): Sesi | null => {
   try { return JSON.parse(localStorage.getItem(KUNCI_SESI) || "null"); } catch { return null; }
 };
-const simpanSesi = (s: Sesi | null) => {
+export const simpanSesi = (s: Sesi | null) => {
   try { s ? localStorage.setItem(KUNCI_SESI, JSON.stringify(s)) : localStorage.removeItem(KUNCI_SESI); } catch { /* */ }
 };
 
-const api = async (body?: object, kataLaluanAdmin?: string) => {
+export const apiPesanan = async (body?: object, kataLaluanAdmin?: string) => {
   const r = await fetch(apiUrl(body ? "/api/pesanan" : `/api/pesanan?t=${Date.now()}`), body ? {
     method: "POST",
     headers: { "content-type": "application/json", ...(kataLaluanAdmin ? { "x-admin-password": kataLaluanAdmin } : {}) },
@@ -27,7 +27,7 @@ const api = async (body?: object, kataLaluanAdmin?: string) => {
   return d;
 };
 
-const masaRelatif = (iso: string) => {
+export const masaRelatif = (iso: string) => {
   const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
   if (s < 60) return "baru sahaja";
   if (s < 3600) return `${Math.floor(s / 60)} minit lalu`;
@@ -36,7 +36,7 @@ const masaRelatif = (iso: string) => {
   return new Date(iso).toLocaleDateString("ms-MY", { day: "numeric", month: "short", year: "numeric" });
 };
 
-const Avatar = ({ nama, gambar, besar, gambarUrl }: { nama: string; gambar: string; besar?: boolean; gambarUrl: (u: string) => string }) => {
+export const Avatar = ({ nama, gambar, besar, gambarUrl }: { nama: string; gambar: string; besar?: boolean; gambarUrl: (u: string) => string }) => {
   const [rosak, setRosak] = useState(false);
   const saiz = besar ? "w-10 h-10" : "w-8 h-8";
   const awalan = nama.split(/\s+/).filter((w) => !/^(bin|binti|bt|b|a\/l|a\/p)$/i.test(w)).slice(0, 2).map((w) => w[0]).join("");
@@ -50,7 +50,7 @@ const Avatar = ({ nama, gambar, besar, gambarUrl }: { nama: string; gambar: stri
 };
 
 // pautan dalam teks boleh diklik
-const TeksPesanan = ({ teks }: { teks: string }) => (
+export const TeksPesanan = ({ teks }: { teks: string }) => (
   <p className="text-sm text-slate-700 whitespace-pre-wrap break-words leading-relaxed">
     {teks.split(/(https?:\/\/[^\s]+)/g).map((b, i) =>
       /^https?:\/\//.test(b) ? <a key={i} href={b} target="_blank" rel="noreferrer" className="text-indigo-600 underline break-all">{b}</a> : b)}
@@ -76,14 +76,14 @@ export const RuangPesanan = ({ gambarUrl, kataLaluanAdmin, padat, ringkas }: {
   const kotak = useRef<HTMLTextAreaElement>(null);
 
   const muat = async () => {
-    try { setSenarai((await api()).pesanan); setRalat(""); }
+    try { setSenarai((await apiPesanan()).pesanan); setRalat(""); }
     catch (e: any) { setRalat(e.message); }
     setMemuat(false);
   };
   // semak & kemas kini sesi tersimpan (status moderator, nama/gambar terkini)
   useEffect(() => {
     if (!sesi || kataLaluanAdmin) return;
-    api({ aksi: "sesi", token: sesi.token })
+    apiPesanan({ aksi: "sesi", token: sesi.token })
       .then((d) => { const baru = { ...sesi, guru: d.guru }; simpanSesi(baru); setSesi(baru); })
       .catch((e: any) => { if (e.status === 401) { simpanSesi(null); setSesi(null); } });
   }, []);
@@ -102,7 +102,7 @@ export const RuangPesanan = ({ gambarUrl, kataLaluanAdmin, padat, ringkas }: {
   const masuk = async () => {
     setSibuk(true); setRalat("");
     try {
-      const d = await api({ aksi: "log-masuk", login });
+      const d = await apiPesanan({ aksi: "log-masuk", login });
       simpanSesi(d); setSesi(d); setLogin("");
     } catch (e: any) { setRalat(e.message); }
     setSibuk(false);
@@ -112,7 +112,7 @@ export const RuangPesanan = ({ gambarUrl, kataLaluanAdmin, padat, ringkas }: {
     if (!sesi || !isi.trim()) return;
     setSibuk(true); setRalat("");
     try {
-      const d = await api({ aksi: "hantar", token: sesi.token, teks: isi, balasKepada });
+      const d = await apiPesanan({ aksi: "hantar", token: sesi.token, teks: isi, balasKepada });
       setSenarai(d.pesanan);
       if (balasKepada) setBalas(null); else setTeks("");
     } catch (e: any) { tamatSesi(e); }
@@ -122,7 +122,7 @@ export const RuangPesanan = ({ gambarUrl, kataLaluanAdmin, padat, ringkas }: {
   const padam = async (id: string) => {
     if (!window.confirm("Padam pesanan ini?")) return;
     setSibuk(true);
-    try { setSenarai((await api({ aksi: "padam", id, token: sesi?.token }, kataLaluanAdmin)).pesanan); }
+    try { setSenarai((await apiPesanan({ aksi: "padam", id, token: sesi?.token }, kataLaluanAdmin)).pesanan); }
     catch (e: any) { tamatSesi(e); }
     setSibuk(false);
   };
