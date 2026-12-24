@@ -6,7 +6,7 @@ import { SumberDataPanel } from "./SumberDataPanel";
 import { EnrolmenMurid } from "./EnrolmenMurid";
 import { AplikasiCarousel } from "./AplikasiCarousel";
 import { UrusIkonAplikasi } from "./UrusIkonAplikasi";
-import { ambilIkon, type PetaIkon } from "./ikonAplikasi";
+import { ambilIkon, ikonSimpanan, type PetaIkon } from "./ikonAplikasi";
 import { TakwimImport } from "./TakwimImport";
 import { takwimDariGrid, ambilTakwim, simpanTakwimPelayan, kategoriAcara, type SumberTakwim } from "./takwim";
 import { muatJadual, muatGrid, apiUrl, ambilKonfig, keGuru, keMurid, sorokKP, type Sumber, type KonfigSumber, type Jadual } from "./dataSource";
@@ -2959,9 +2959,9 @@ export default function App() {
   const [takwimEvents, setTakwimEvents] = useState<TakwimEvent[]>([]);
 
   const [takwimSumber, setTakwimSumber] = useState<SumberTakwim | undefined>(undefined);
-  const [ikonAplikasi, setIkonAplikasi] = useState<PetaIkon>({});
+  const [ikonAplikasi, setIkonAplikasi] = useState<PetaIkon>(() => ikonSimpanan());
   useEffect(() => {
-    ambilIkon().then(setIkonAplikasi);
+    ambilIkon().then((p) => { if (p) setIkonAplikasi(p); });
   }, []);
 
   // Takwim: utamakan simpanan pelayan (Netlify); jika kosong / tiada, baca Google Sheet takwim

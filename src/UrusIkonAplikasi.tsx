@@ -42,7 +42,7 @@ export const UrusIkonAplikasi = ({
           return (
             <div key={l.id} className="flex items-center gap-3 neu-inset p-3 rounded-2xl">
               <div className="w-14 h-14 rounded-xl bg-violet-50 flex items-center justify-center overflow-hidden shrink-0">
-                {src ? <img src={src} alt="" className="w-full h-full object-contain p-1.5" /> : <ExternalLink size={20} className="text-violet-400" />}
+                {src ? <img key={src} src={src} alt="" className="w-full h-full object-contain p-1.5" /> : <ExternalLink size={20} className="text-violet-400" />}
               </div>
               <div className="flex-1 min-w-0">
                 <p className="font-bold text-sm text-gray-800 truncate">{l.title}</p>

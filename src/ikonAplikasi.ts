@@ -4,13 +4,22 @@ export type PetaIkon = Record<string, string>;
 /** Kunci stabil bagi aplikasi = tajuknya (huruf kecil, tanpa simbol) */
 export const kunciAplikasi = (tajuk: string) => tajuk.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
-export const ambilIkon = async (): Promise<PetaIkon> => {
+const SIMPANAN = "s1sten-ikon-aplikasi";
+/** Ikon terakhir yang diketahui (disimpan dalam pelayar) untuk paparan segera */
+export const ikonSimpanan = (): PetaIkon => {
+  try { return JSON.parse(localStorage.getItem(SIMPANAN) || "{}"); } catch { return {}; }
+};
+const simpanTempatan = (p: PetaIkon) => { try { localStorage.setItem(SIMPANAN, JSON.stringify(p)); } catch { /* penuh / disekat */ } };
+
+export const ambilIkon = async (): Promise<PetaIkon | null> => {
   try {
     const r = await fetch(apiUrl(`/api/ikon?t=${Date.now()}`));
-    if (!r.ok || !(r.headers.get("content-type") || "").includes("json")) return {};
-    return await r.json();
+    if (!r.ok || !(r.headers.get("content-type") || "").includes("json")) return null;
+    const p = await r.json();
+    simpanTempatan(p);
+    return p;
   } catch {
-    return {};
+    return null; // gagal: kekalkan ikon simpanan
   }
 };
 
@@ -24,6 +33,7 @@ export const simpanIkon = async (kataLaluan: string, kunci: string, dataUrl: str
   if (!ct.includes("json")) throw new Error(`Pelayan memberi respons tidak dijangka (kod ${r.status})`);
   const d = await r.json();
   if (!r.ok) throw new Error(d.ralat || `Ralat ${r.status}`);
+  simpanTempatan(d);
   return d;
 };
 

@@ -16,6 +16,7 @@ export const AplikasiCarousel = ({
   const trek = useRef<HTMLDivElement>(null);
   const [boleh, setBoleh] = useState({ kiri: false, kanan: false });
   const [halaman, setHalaman] = useState({ semasa: 0, jumlah: 1 });
+  const [gagal, setGagal] = useState<Record<string, boolean>>({});
 
   const kemas = () => {
     const t = trek.current;
@@ -80,11 +81,13 @@ export const AplikasiCarousel = ({
                   <ExternalLink size={14} />
                 </a>
                 <div className="w-16 h-16 mb-4 rounded-2xl flex items-center justify-center text-violet-600 bg-violet-50 shadow-inner transition-transform duration-300 group-hover:scale-110 overflow-hidden">
-                  {src ? (
-                    <img src={src} alt={link.title} className="w-full h-full object-contain p-2"
-                      onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; (e.target as HTMLImageElement).nextElementSibling?.classList.remove("hidden"); }} />
-                  ) : null}
-                  <ExternalLink size={24} className={src ? "hidden" : ""} />
+                  {src && !gagal[src] ? (
+                    // key={src}: elemen baharu setiap kali ikon bertukar (cth. ikon tersuai tiba selepas logo asal gagal)
+                    <img key={src} src={src} alt={link.title} className="w-full h-full object-contain p-2"
+                      onError={() => setGagal((g) => ({ ...g, [src]: true }))} />
+                  ) : (
+                    <ExternalLink size={24} />
+                  )}
                 </div>
                 <span className="font-bold text-slate-800 text-sm leading-snug line-clamp-2 group-hover:text-violet-600 transition-colors">
                   {link.title}
