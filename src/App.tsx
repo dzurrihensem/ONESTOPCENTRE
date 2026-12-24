@@ -4,6 +4,9 @@ import Papa from "papaparse";
 import { GoogleGenAI } from "@google/genai";
 import { SumberDataPanel } from "./SumberDataPanel";
 import { EnrolmenMurid } from "./EnrolmenMurid";
+import { AplikasiCarousel } from "./AplikasiCarousel";
+import { UrusIkonAplikasi } from "./UrusIkonAplikasi";
+import { ambilIkon, type PetaIkon } from "./ikonAplikasi";
 import { TakwimImport } from "./TakwimImport";
 import { takwimDariGrid, ambilTakwim, simpanTakwimPelayan, kategoriAcara, type SumberTakwim } from "./takwim";
 import { muatJadual, muatGrid, apiUrl, ambilKonfig, keGuru, keMurid, sorokKP, type Sumber, type KonfigSumber, type Jadual } from "./dataSource";
@@ -1406,6 +1409,7 @@ const Dashboard = ({
   takwimEvents,
   refreshTakwim,
   takwimSumber,
+  ikonAplikasi = {},
 }: {
   links: WebLink[];
   isLoadingLinks: boolean;
@@ -1419,6 +1423,7 @@ const Dashboard = ({
   takwimEvents: TakwimEvent[];
   refreshTakwim: () => void;
   takwimSumber?: SumberTakwim;
+  ikonAplikasi?: PetaIkon;
 }) => {
   const [showAttendanceModal, setShowAttendanceModal] = useState(false);
   const [kategoriTakwim, setKategoriTakwim] = useState("Semua");
@@ -1579,72 +1584,14 @@ const Dashboard = ({
             <p className="text-slate-500 font-medium">Memuat turun pautan...</p>
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 md:gap-6 auto-rows-fr grid-flow-dense">
-            {links.map((link) => {
-               const isProminent = link.title.toLowerCase().includes('smart rph') || link.title.toLowerCase().includes('e-opr');
-               return (
-              <motion.div
-                key={link.id}
-                onClick={() => onOpenApp(link)}
-                whileHover={{ y: -4 }}
-                className={`
-                  bg-white rounded-2xl shadow-sm hover:shadow-md hover:scale-[1.02] transition-all flex items-center justify-center group cursor-pointer relative overflow-hidden border border-slate-100
-                  ${isProminent ? 'col-span-2 row-span-1 p-6 min-h-[160px] flex-row gap-6 text-left' : 'flex-col p-6 min-h-[160px] text-center'}
-                `}
-              >
-                {/* Direct New Tab Shortcut Button */}
-                <a
-                  href={link.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  onClick={(e) => e.stopPropagation()}
-                  title="Buka di tab baharu (disyorkan untuk cetakan & muat turun fail PDF)"
-                  className="absolute top-3 right-3 p-1.5 rounded-xl bg-slate-50 hover:bg-violet-100 text-slate-400 hover:text-violet-600 transition-colors z-10 opacity-70 group-hover:opacity-100 shadow-xs"
-                >
-                  <ExternalLink size={16} />
-                </a>
-
-                <div className={`
-                  rounded-2xl flex items-center justify-center text-violet-600 transition-transform duration-300 group-hover:scale-110 bg-violet-50 shrink-0 shadow-inner
-                  ${isProminent ? 'w-20 h-20 mb-0' : 'w-16 h-16 mb-4'}
-                `}>
-                  {link.iconUrl ? (
-                    <img
-                      src={getDirectImageUrl(link.iconUrl)}
-                      alt={link.title}
-                      className="w-full h-full object-contain p-3"
-                      onError={(e) => {
-                        (e.target as HTMLImageElement).style.display = "none";
-                        (e.target as HTMLImageElement).nextElementSibling?.classList.remove("hidden");
-                      }}
-                    />
-                  ) : (
-                    <ExternalLink size={isProminent ? 32 : 24} />
-                  )}
-                  <ExternalLink
-                    size={isProminent ? 32 : 24}
-                    className={link.iconUrl ? "hidden" : ""}
-                  />
-                </div>
-                <div className={isProminent ? "flex-1 min-w-0" : ""}>
-                  <span className={`font-bold text-slate-800 line-clamp-2 group-hover:text-violet-600 transition-colors ${isProminent ? 'text-xl tracking-tight' : 'text-sm'}`}>
-                    {link.title}
-                  </span>
-                  {isProminent && (
-                    <p className="text-xs text-slate-400 mt-1 line-clamp-1">
-                      Klik untuk buka aplikasi
-                    </p>
-                  )}
-                </div>
-              </motion.div>
-            )})}
-
+          <>
+            <AplikasiCarousel links={links} ikon={ikonAplikasi} onOpenApp={onOpenApp} gambar={getDirectImageUrl} />
             {links.length === 0 && !linksError && (
-              <div className="col-span-full p-10 text-center text-slate-500 neu-glass rounded-2xl border border-white/40">
+              <div className="p-10 text-center text-slate-500 neu-glass rounded-2xl border border-white/40">
                 Tiada pautan aplikasi dijumpai.
               </div>
             )}
-          </div>
+          </>
         )}
       </div>
 
@@ -1971,6 +1918,8 @@ const AdminPanel = ({
   saveTakwim,
   takwimSumber,
   renderSumberData,
+  ikonAplikasi = {},
+  setIkonAplikasi,
 }: {
   links: WebLink[];
   setLinks: (l: WebLink[]) => void;
@@ -1987,6 +1936,8 @@ const AdminPanel = ({
   saveTakwim: (e: TakwimEvent[] | undefined, opts?: SimpanTakwimOpts) => Promise<void>;
   takwimSumber?: SumberTakwim;
   renderSumberData?: (kataLaluan: string) => React.ReactNode;
+  ikonAplikasi?: PetaIkon;
+  setIkonAplikasi?: (p: PetaIkon) => void;
 }) => {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [password, setPassword] = useState("");
@@ -2166,7 +2117,7 @@ const AdminPanel = ({
         <div className="neu-glass p-8 space-y-6">
           <div className="flex justify-between items-center">
             <h3 className="text-lg font-bold text-gray-800">
-              Urus APLIKASI DIGITAL UNTUK WARGA SSEMJ
+              Urus Aplikasi Digital SSEMJ
             </h3>
             <button
               onClick={refreshLinks}
@@ -2178,9 +2129,9 @@ const AdminPanel = ({
           <div className="p-5 neu-inset rounded-2xl text-sm text-indigo-800 bg-indigo-50/30">
             <p className="font-bold mb-2">Nota Penting:</p>
             <p className="leading-relaxed">
-              Pautan kini diuruskan sepenuhnya melalui Google Sheet. Sila kemas
-              kini data di dalam Google Sheet anda. Aplikasi ini akan memuat
-              turun data secara automatik.
+              Senarai aplikasi (tajuk & pautan) diuruskan melalui Google Sheet.
+              Ikon setiap aplikasi boleh ditukar terus di bawah tanpa perlu
+              mengubah Google Sheet.
             </p>
             <a
               href={GOOGLE_SHEET_CSV_URL_LINKS.replace(
@@ -2194,47 +2145,13 @@ const AdminPanel = ({
               Buka Google Sheet <ExternalLink size={16} />
             </a>
           </div>
-          <div className="space-y-4 opacity-70 pointer-events-none">
-            {links.map((link, index) => (
-              <div
-                key={link.id}
-                className="flex flex-col gap-3 neu-inset p-5 rounded-2xl"
-              >
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="text-xs font-bold text-gray-500 uppercase tracking-wider ml-2">
-                      Tajuk Aplikasi
-                    </label>
-                    <input
-                      value={link.title}
-                      readOnly
-                      className="w-full px-4 py-2.5 neu-input text-sm mt-2 font-medium"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs font-bold text-gray-500 uppercase tracking-wider ml-2">
-                      Pautan URL
-                    </label>
-                    <input
-                      value={link.url}
-                      readOnly
-                      className="w-full px-4 py-2.5 neu-input text-sm mt-2 font-medium"
-                    />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="text-xs font-bold text-gray-500 uppercase tracking-wider ml-2">
-                      URL Logo / Ikon
-                    </label>
-                    <input
-                      value={link.iconUrl || ""}
-                      readOnly
-                      className="w-full px-4 py-2.5 neu-input text-sm mt-2 font-medium"
-                    />
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
+          <UrusIkonAplikasi
+            links={links}
+            ikon={ikonAplikasi}
+            setIkon={(p) => setIkonAplikasi?.(p)}
+            kataLaluan={password}
+            gambar={getDirectImageUrl}
+          />
         </div>
 
         {/* Manage Stats & Attendance */}
@@ -3016,6 +2933,10 @@ export default function App() {
   const [takwimEvents, setTakwimEvents] = useState<TakwimEvent[]>([]);
 
   const [takwimSumber, setTakwimSumber] = useState<SumberTakwim | undefined>(undefined);
+  const [ikonAplikasi, setIkonAplikasi] = useState<PetaIkon>({});
+  useEffect(() => {
+    ambilIkon().then(setIkonAplikasi);
+  }, []);
 
   // Takwim: utamakan simpanan pelayan (Netlify); jika kosong / tiada, baca Google Sheet takwim
   const fetchTakwim = async () => {
@@ -3754,6 +3675,7 @@ export default function App() {
                    takwimEvents={takwimEvents}
                    refreshTakwim={fetchTakwim}
                    takwimSumber={takwimSumber}
+                   ikonAplikasi={ikonAplikasi}
                  />
                )}
                {activeTab === "murid" && (
@@ -3794,6 +3716,8 @@ export default function App() {
                    takwimEvents={takwimEvents}
                    saveTakwim={saveTakwim}
                    takwimSumber={takwimSumber}
+                   ikonAplikasi={ikonAplikasi}
+                   setIkonAplikasi={setIkonAplikasi}
                    renderSumberData={(kataLaluan: string) => (
                      <SumberDataPanel
                        kataLaluan={kataLaluan}
