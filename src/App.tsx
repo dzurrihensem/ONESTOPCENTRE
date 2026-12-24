@@ -408,18 +408,43 @@ const IframeViewer = ({
   title: string;
   onClose: () => void;
 }) => {
+  // Semak dahulu sama ada laman membenarkan dipaparkan dalam S1STEN
+  const [semak, setSemak] = useState<{ boleh: boolean | null; sebab?: string }>({ boleh: null });
+  useEffect(() => {
+    let batal = false;
+    fetch(apiUrl(`/api/boleh-bingkai?url=${encodeURIComponent(url)}`))
+      .then((r) => (r.ok && (r.headers.get("content-type") || "").includes("json") ? r.json() : { boleh: true }))
+      .catch(() => ({ boleh: true }))
+      .then((d) => { if (!batal) setSemak(d); });
+    return () => { batal = true; };
+  }, [url]);
+  // Esc untuk kembali
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [onClose]);
+
   return (
     <div className="fixed inset-0 z-[100] bg-white flex flex-col">
       <div className="relative flex-1 w-full h-full bg-slate-100">
-        {/* Fallback overlay in case iframe fails to load due to X-Frame-Options */}
+        {/* Paparan semasa memuat / jika laman tidak membenarkan dipaparkan */}
         <div className="absolute inset-0 flex flex-col items-center justify-center p-8 text-center z-0">
-          <ExternalLink size={48} className="text-slate-400 mb-4" />
-          <h3 className="text-xl font-semibold text-slate-700 mb-2">
-            Memuatkan {title}...
-          </h3>
-          <p className="text-slate-500 max-w-md mb-6 text-sm">
-            Jika aplikasi tidak dipaparkan, ia mungkin disebabkan oleh tetapan keselamatan laman web tersebut.
-          </p>
+          {semak.boleh === false ? (
+            <>
+              <div className="p-4 rounded-2xl bg-amber-50 text-amber-600 mb-4"><Lock size={36} /></div>
+              <h3 className="text-xl font-semibold text-slate-700 mb-2">{title} tidak boleh dipaparkan dalam S1STEN</h3>
+              <p className="text-slate-500 max-w-md mb-6 text-sm">{semak.sebab || "Laman ini menyekat paparan dalam aplikasi lain."} Sila buka di tab baharu.</p>
+            </>
+          ) : (
+            <>
+              <RefreshCw size={36} className="text-violet-400 mb-4 animate-spin" />
+              <h3 className="text-xl font-semibold text-slate-700 mb-2">Memuatkan {title}...</h3>
+              <p className="text-slate-500 max-w-md mb-6 text-sm">
+                Jika aplikasi tidak dipaparkan, ia mungkin disebabkan oleh tetapan keselamatan laman web tersebut.
+              </p>
+            </>
+          )}
           <a
             href={url}
             target="_blank"
@@ -431,12 +456,13 @@ const IframeViewer = ({
         </div>
 
         {/* Unsandboxed iframe allows the application's native window.print() and PDF generation to execute directly without browser sandbox blocking */}
-        <iframe
+        {semak.boleh !== false && <iframe
           src={url}
           className="w-full h-full border-0 absolute inset-0 z-10 bg-white"
           title={title}
-          allow="clipboard-read; clipboard-write; fullscreen; camera; microphone; geolocation"
-        />
+          allow="clipboard-read; clipboard-write; fullscreen; camera; microphone; geolocation; autoplay; display-capture"
+          allowFullScreen
+        />}
 
         {/* Minimal Floating Back Pill (Draggable) */}
         <motion.div
@@ -465,7 +491,7 @@ const IframeViewer = ({
             title="Buka terus di tab baharu untuk memaparkan kotak dialog cetak"
           >
             <ExternalLink size={14} />
-            <span>Buka di Tab Baru (Untuk Kotak Dialog Cetak)</span>
+            <span className="hidden sm:inline">Tab Baharu</span>
           </a>
         </motion.div>
       </div>
@@ -3667,9 +3693,7 @@ export default function App() {
                    announcements={announcements}
                    stats={stats}
                    attendance={attendance}
-                   onOpenApp={(link) => {
-                     window.open(link.url, "_blank", "noopener,noreferrer");
-                   }}
+                   onOpenApp={(link) => setActiveApp(link)}
                    teachersError={teachersError}
                    onOpenWarga={() => setShowWargaSSEMJ(true)}
                    takwimEvents={takwimEvents}
