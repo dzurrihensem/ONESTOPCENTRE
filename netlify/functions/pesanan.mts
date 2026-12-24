@@ -17,6 +17,11 @@ const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "dzurri";
 const RAHSIA = process.env.PESANAN_SECRET || `s1sten-pesanan::${ADMIN_PASSWORD}`;
 const ERPH_CSV = process.env.ERPH_CSV_URL || "https://docs.google.com/spreadsheets/d/1QFdMcxy_vDHTJndCgRepmetFSO5d50j0mjWfonwf3BM/export?format=csv&gid=1195964566";
 const MAKS_TEKS = 1000;
+// Guru yang boleh memadam SEMUA pesanan (selain admin S1STEN). Dipadankan ikut nama penuh dalam eRPH.
+// Boleh ditambah melalui pemboleh ubah persekitaran MODERATOR_NAMA (dipisahkan dengan koma).
+const MODERATOR = ["MOHD DZURRI BIN BACHOK", ...(process.env.MODERATOR_NAMA || "").split(",")]
+  .map((n) => n.trim().toUpperCase().replace(/\s+/g, " ")).filter(Boolean);
+const isModerator = (nama: string) => MODERATOR.includes(nama.trim().toUpperCase().replace(/\s+/g, " "));
 const MAKS_BENANG = 300;
 const HAYAT_TOKEN = 1000 * 60 * 60 * 24 * 30; // 30 hari
 
@@ -117,7 +122,16 @@ const handler = async (req: Request) => {
     const guru = await cariGuru(login);
     if (!guru) return json({ ralat: "Login ID tidak dijumpai dalam sistem eRPH." }, 401);
     const pid = await pidDari(login);
-    return json({ token: await buatToken(login, pid), guru: { ...guru, pid } });
+    return json({ token: await buatToken(login, pid), guru: { ...guru, pid, moderator: isModerator(guru.nama) } });
+  }
+
+  // semak sesi sedia ada & kemas kini maklumat guru (nama, gambar, status moderator)
+  if (body.aksi === "sesi") {
+    const t = await semakToken(body.token);
+    if (!t) return json({ ralat: "Sesi tamat. Sila log masuk semula." }, 401);
+    const guru = await cariGuru(t.l);
+    if (!guru) return json({ ralat: "Akaun anda tiada lagi dalam sistem eRPH." }, 401);
+    return json({ guru: { ...guru, pid: t.p, moderator: isModerator(guru.nama) } });
   }
 
   if (body.aksi === "hantar") {
@@ -147,9 +161,14 @@ const handler = async (req: Request) => {
   }
 
   if (body.aksi === "padam") {
-    const admin = req.headers.get("x-admin-password") === ADMIN_PASSWORD;
+    let admin = req.headers.get("x-admin-password") === ADMIN_PASSWORD;
     const t = admin ? null : await semakToken(body.token);
     if (!admin && !t) return json({ ralat: "Tiada kebenaran." }, 401);
+    // moderator (cth. Cikgu Mohd Dzurri) boleh memadam semua pesanan
+    if (!admin && t) {
+      const g = await cariGuru(t.l);
+      if (g && isModerator(g.nama)) admin = true;
+    }
     const id = String(body.id || "");
     return ubah(store, (s) => {
       const boleh = (m: Mesej) => admin || m.pid === t!.p;

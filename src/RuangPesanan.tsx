@@ -4,7 +4,7 @@ import { apiUrl } from "./dataSource";
 
 type Mesej = { id: string; pid: string; nama: string; gambar: string; bidang: string; teks: string; masa: string };
 type Benang = Mesej & { balasan: Mesej[] };
-type Sesi = { token: string; guru: { nama: string; gambar: string; bidang: string; pid: string } };
+type Sesi = { token: string; guru: { nama: string; gambar: string; bidang: string; pid: string; moderator?: boolean } };
 
 const KUNCI_SESI = "s1sten-sesi-pesanan";
 const bacaSesi = (): Sesi | null => {
@@ -80,6 +80,14 @@ export const RuangPesanan = ({ gambarUrl, kataLaluanAdmin, padat, ringkas }: {
     catch (e: any) { setRalat(e.message); }
     setMemuat(false);
   };
+  // semak & kemas kini sesi tersimpan (status moderator, nama/gambar terkini)
+  useEffect(() => {
+    if (!sesi || kataLaluanAdmin) return;
+    api({ aksi: "sesi", token: sesi.token })
+      .then((d) => { const baru = { ...sesi, guru: d.guru }; simpanSesi(baru); setSesi(baru); })
+      .catch((e: any) => { if (e.status === 401) { simpanSesi(null); setSesi(null); } });
+  }, []);
+
   useEffect(() => {
     muat();
     const t = setInterval(() => { if (document.visibilityState === "visible") muat(); }, 20000);
@@ -119,7 +127,7 @@ export const RuangPesanan = ({ gambarUrl, kataLaluanAdmin, padat, ringkas }: {
     setSibuk(false);
   };
 
-  const bolehPadam = (m: Mesej) => !!kataLaluanAdmin || (sesi && m.pid === sesi.guru.pid);
+  const bolehPadam = (m: Mesej) => !!kataLaluanAdmin || !!sesi?.guru.moderator || (sesi && m.pid === sesi.guru.pid);
   const jumlah = useMemo(() => senarai.reduce((a, b) => a + 1 + b.balasan.length, 0), [senarai]);
 
   const baris = (m: Mesej, kecil?: boolean) => (
@@ -145,7 +153,8 @@ export const RuangPesanan = ({ gambarUrl, kataLaluanAdmin, padat, ringkas }: {
       <div className={ringkas ? "pt-2 border-t border-slate-100" : "ml-5 sm:ml-12"}>
         {balas?.id === b.id ? (
           <div className="flex gap-2 items-end">
-            <textarea autoFocus value={balas.teks} onChange={(e) => setBalas({ id: b.id, teks: e.target.value })} maxLength={1000} rows={1}
+            <textarea autoFocus value={balas.teks} onChange={(e) => setBalas({ id: b.id, teks: e.target.value })} maxLength={1000}
+              rows={Math.min(4, Math.max(1, balas.teks.split("\n").length))}
               onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) hantar(balas.teks, b.id); if (e.key === "Escape") setBalas(null); }}
               placeholder={`Balas kepada ${b.nama.split(" ")[0]}...`} className="flex-1 min-w-0 px-3 py-2 neu-input text-sm resize-none" />
             <button onClick={() => hantar(balas.teks, b.id)} disabled={sibuk || !balas.teks.trim()}
@@ -210,6 +219,7 @@ export const RuangPesanan = ({ gambarUrl, kataLaluanAdmin, padat, ringkas }: {
             <div className="flex items-center gap-2 min-w-0">
               <Avatar nama={sesi.guru.nama} gambar={sesi.guru.gambar} gambarUrl={gambarUrl} />
               <span className="text-xs font-bold text-slate-700 truncate max-w-[140px] hidden sm:inline">{sesi.guru.nama}</span>
+              {sesi.guru.moderator && <span className="text-[9px] font-black uppercase tracking-wider text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-2 py-0.5" title="Boleh memadam semua pesanan">Moderator</span>}
               <button onClick={() => { simpanSesi(null); setSesi(null); }} className="text-slate-400 hover:text-red-500" title="Log keluar"><LogOut size={15} /></button>
             </div>
           )}
@@ -223,11 +233,12 @@ export const RuangPesanan = ({ gambarUrl, kataLaluanAdmin, padat, ringkas }: {
         </div>
 
         {sesi && (
-          <div className="flex gap-2 items-center">
-            <input value={teks} onChange={(e) => setTeks(e.target.value)} maxLength={1000}
-              onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); hantar(teks); } }}
-              placeholder="Tulis pesanan / hebahan kepada warga guru SSEMJ... (Enter untuk hantar)"
-              className="flex-1 min-w-0 px-4 py-2.5 neu-input text-sm" />
+          <div className="flex gap-2 items-end">
+            <textarea value={teks} onChange={(e) => setTeks(e.target.value)} maxLength={1000}
+              rows={Math.min(6, Math.max(1, teks.split("\n").length))}
+              onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); hantar(teks); } }}
+              placeholder="Tulis pesanan / hebahan kepada warga guru SSEMJ... (Enter = baris baharu, tekan Hantar untuk pos)"
+              className="flex-1 min-w-0 px-4 py-2.5 neu-input text-sm resize-none leading-relaxed" />
             <button onClick={() => hantar(teks)} disabled={sibuk || !teks.trim()}
               className="px-4 py-2.5 bg-violet-600 hover:bg-violet-700 text-white rounded-xl font-bold text-sm inline-flex items-center gap-2 disabled:opacity-40">
               {sibuk ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />} <span className="hidden sm:inline">Hantar</span>
