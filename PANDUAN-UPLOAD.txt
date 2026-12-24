@@ -9,14 +9,37 @@ APA YANG BERUBAH
 - public/icons/ (BARU)  : ikon semua saiz
 - public/favicon.ico (BARU), public/logo.png (BARU)
 - src/App.tsx           : logo header & sidebar kini guna /logo.png (bukan Google Drive)
+- CIRI BAHARU: Sumber Data & Statistik Guru/Murid (tab Admin)
+    netlify/functions/sumber-data.mts, fail.mts, ambil.mts (BARU) - simpan pautan/fail yang admin kongsi
+    src/dataSource.ts, src/SumberDataPanel.tsx (BARU) - baca Google Sheet/XLSX/CSV/DOCX/PDF & jana statistik
+    package.json, package-lock.json - tambah @netlify/blobs, mammoth, @netlify/functions
+- KEMAS KINI 24 DIS 2026: "Jom kenali warga SSEMJ" kini diambil terus dari pangkalan data eRPH
+    (Google Sheet 1QFdMcxy..., tab gid 1195964566). Guru ditambah/dipadam dalam eRPH -> ikut automatik.
+    Kiraan GURU, Borang Keberadaan & statistik guru juga guna senarai eRPH (kecuali admin tetapkan sumber lain).
+    Lajur LOGIN / kata laluan tidak dipaparkan di mana-mana. Nama berulang digabungkan.
+    Baiki: nombor telefon / No. KP dalam CSV tidak lagi bertukar menjadi tarikh.
 - Butang Cetak/PDF eRPH : sudah dibaiki dalam GitHub (sandbox dibuang) - dikekalkan
 
 CARA UPLOAD KE GITHUB (github.com/dzurrihensem/ONESTOPCENTRE)
 1. Buka repo > Add file > Upload files
 2. Seret SEMUA isi folder S1STEN-MASTER (bukan folder itu sendiri) ke dalam kotak upload.
-   Pastikan folder "public" (termasuk "public/icons") dan "src" ikut sekali.
+   Pastikan folder "public" (termasuk "public/icons"), "src" dan "netlify" (termasuk
+   "netlify/functions") ikut sekali.
 3. Commit changes. Netlify akan build & deploy automatik.
 
 SELEPAS DEPLOY
 - Peranti yang dapat skrin putih: buka sistendz.netlify.app, tutup & buka semula 1-2 kali.
 - Untuk ikon baharu: buang app S1STEN lama di peranti, kemudian install semula.
+
+CARA GUNA SUMBER DATA (selepas deploy)
+1. Admin > log masuk > bahagian "Sumber Data & Statistik Guru / Murid".
+2. Tampal pautan Google Sheet / Google Drive (xlsx, pdf, docx) dan tekan Simpan,
+   ATAU muat naik fail terus (maks 4MB).
+3. Pautan Google mesti dikongsi "Anyone with the link - Viewer".
+4. Fail mesti ada baris tajuk, cth: NAMA, TINGKATAN/KELAS, JANTINA, NO. KP, BIDANG, GRED.
+5. Senarai ini terus menjadi sumber kiraan GURU/MURID, tab Murid & Borang Keberadaan.
+   Tekan "Buang" untuk kembali guna Google Sheet asal.
+
+PILIHAN (disyorkan): Netlify > Site configuration > Environment variables >
+   tambah ADMIN_PASSWORD = <kata laluan baharu>. Jika tidak ditetapkan, guna "dzurri".
+   (Kata laluan log masuk di skrin Admin juga perlu sama.)

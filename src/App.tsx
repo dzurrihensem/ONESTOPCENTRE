@@ -1,7 +1,9 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import Papa from "papaparse";
 import { GoogleGenAI } from "@google/genai";
+import { SumberDataPanel } from "./SumberDataPanel";
+import { muatJadual, ambilKonfig, keGuru, keMurid, type Sumber, type KonfigSumber, type Jadual } from "./dataSource";
 import {
   PieChart,
   Pie,
@@ -253,7 +255,9 @@ const GOOGLE_SHEET_ID_LINKS = "14Yyc8l_ZbJSdad-Nz6BrT56eHt92rISJ2ApFs9EB7N0";
 const GOOGLE_SHEET_CSV_URL_LINKS = `https://docs.google.com/spreadsheets/d/${GOOGLE_SHEET_ID_LINKS}/export?format=csv&gid=0`;
 
 const GOOGLE_SHEET_ID_TEACHERS = "14Yyc8l_ZbJSdad-Nz6BrT56eHt92rISJ2ApFs9EB7N0";
-const GOOGLE_SHEET_CSV_URL_TEACHERS = `https://docs.google.com/spreadsheets/d/1GR4iXq-wLusCGHaUUN6gBTgMkZPyezYoSvwWmmkgJZ4/export?format=csv&gid=0`;
+// Pangkalan data guru sistem eRPH (Warga SSEMJ diambil terus dari sini)
+const GOOGLE_SHEET_ERPH_GURU = "https://docs.google.com/spreadsheets/d/1QFdMcxy_vDHTJndCgRepmetFSO5d50j0mjWfonwf3BM/edit?gid=1195964566#gid=1195964566";
+const GOOGLE_SHEET_CSV_URL_TEACHERS = `https://docs.google.com/spreadsheets/d/1QFdMcxy_vDHTJndCgRepmetFSO5d50j0mjWfonwf3BM/export?format=csv&gid=1195964566`;
 const GOOGLE_SHEET_CSV_URL_KEBERADAAN = `https://docs.google.com/spreadsheets/d/${GOOGLE_SHEET_ID_TEACHERS}/export?format=csv&gid=2096914617`;
 const GOOGLE_SHEET_CSV_URL_MURID = `https://docs.google.com/spreadsheets/d/12Ye1hVZJEouk1svCCQTdh09FWYibFsCn4QQI6wcgqiI/export?format=csv&gid=0`;
 const GOOGLE_SHEET_CSV_URL_TAKWIM_READ = `https://docs.google.com/spreadsheets/d/1z-DEblbpyLRGb1-RxRubXSViWUM_dX2CIj-ugj53atw/export?format=csv&gid=0`;
@@ -330,6 +334,52 @@ const INITIAL_FILES: PanitiaFile[] = [
     uploader: "Cikgu Ramesh",
   },
 ];
+
+
+// --- Susunan & pembersihan senarai guru (dikongsi oleh Warga SSEMJ dan sistem) ---
+const HIERARKI_GURU = [
+  "PENGETUA",
+  "PENOLONG KANAN PENTADBIRAN",
+  "PENOLONG KANAN HEM",
+  "PENOLONG KANAN KOKURIKULUM",
+  "PENOLONG KANAN SENI",
+  "PENTADBIRAN",
+  "GKMP SAINS DAN MATEMATIK",
+  "GKMP BAHASA",
+  "GKMP SAINS KEMASYARAKATAN",
+  "KETUA BIDANG SENI MUZIK",
+  "KETUA BIDANG SENI TARI",
+  "KETUA BIDANG SENI VISUAL",
+];
+const nomborGred = (g?: string) => Number((g || "").match(/\d+/)?.[0] || 0);
+const susunGuru = (list: Teacher[]) =>
+  list.sort((a, b) => {
+    const bA = a.bidang.toUpperCase().trim();
+    const bB = b.bidang.toUpperCase().trim();
+    const iA = HIERARKI_GURU.indexOf(bA);
+    const iB = HIERARKI_GURU.indexOf(bB);
+    if (iA !== iB) {
+      if (iA === -1) return 1;
+      if (iB === -1) return -1;
+      return iA - iB;
+    }
+    if (bA !== bB) return bA < bB ? -1 : 1;
+    // dalam bidang yang sama: gred tertinggi dahulu, kemudian nama
+    const g = nomborGred(b.grade) - nomborGred(a.grade);
+    return g !== 0 ? g : a.name.localeCompare(b.name);
+  });
+
+/** Buang nama berulang (kekalkan rekod yang paling lengkap) */
+const buangGuruBerulang = (list: Teacher[]) => {
+  const peta = new Map<string, Teacher>();
+  const skor = (t: Teacher) => [t.email, t.phone, t.grade, t.image].filter(Boolean).length;
+  list.forEach((t) => {
+    const k = t.name.toUpperCase().replace(/\s+/g, " ").trim();
+    const ada = peta.get(k);
+    if (!ada || skor(t) > skor(ada)) peta.set(k, t);
+  });
+  return list.filter((t) => peta.get(t.name.toUpperCase().replace(/\s+/g, " ").trim()) === t);
+};
 
 // --- Components ---
 
@@ -936,12 +986,58 @@ const TeacherAvatar = ({ src, alt }: { src?: string; alt: string }) => {
 };
 
 const WargaSSEMJModal = ({
-  teachers,
+  teachers: guruSandaran,
   onClose,
 }: {
   teachers: Teacher[];
   onClose: () => void;
 }) => {
+  // Senarai diambil terus dari pangkalan data eRPH setiap kali dibuka (dan setiap 60 saat),
+  // jadi guru yang ditambah / dipadam dalam eRPH terus ikut di sini.
+  const [teachersAll, setTeachersAll] = useState<Teacher[]>(guruSandaran);
+  const [memuat, setMemuat] = useState(true);
+  const [ralat, setRalat] = useState("");
+  const [dikemaskini, setDikemaskini] = useState<Date | null>(null);
+  const [cari, setCari] = useState("");
+  const [bidangPilihan, setBidangPilihan] = useState("SEMUA");
+
+  const muat = async () => {
+    setMemuat(true);
+    try {
+      const jadual = await muatJadual({ jenis: "pautan", url: GOOGLE_SHEET_ERPH_GURU, format: "gsheet", dikemaskini: "" });
+      const senarai = buangGuruBerulang(
+        keGuru(jadual).map((t) => ({ ...t, image: getDirectImageUrl(t.image.trim()) })),
+      );
+      if (!senarai.length) throw new Error("Tiada nama guru dalam pangkalan data eRPH.");
+      setTeachersAll(susunGuru(senarai));
+      setDikemaskini(new Date());
+      setRalat("");
+    } catch (e: any) {
+      setRalat(`Gagal membaca pangkalan data eRPH (${e.message}). Memaparkan senarai simpanan.`);
+      if (guruSandaran.length) setTeachersAll(guruSandaran);
+    }
+    setMemuat(false);
+  };
+
+  useEffect(() => {
+    muat();
+    const t = setInterval(muat, 60000);
+    return () => clearInterval(t);
+  }, []);
+
+  const senaraiBidang = useMemo(
+    () => ["SEMUA", ...Array.from(new Set(teachersAll.map((t) => t.bidang.toUpperCase().trim()))).sort()],
+    [teachersAll],
+  );
+  const teachers = useMemo(() => {
+    const q = cari.trim().toLowerCase();
+    return teachersAll.filter(
+      (t) =>
+        (bidangPilihan === "SEMUA" || t.bidang.toUpperCase().trim() === bidangPilihan) &&
+        (!q || [t.name, t.bidang, t.email, t.grade].some((v) => (v || "").toLowerCase().includes(q))),
+    );
+  }, [teachersAll, cari, bidangPilihan]);
+
   return (
     <motion.div
       initial={{ opacity: 0 }}
@@ -957,36 +1053,73 @@ const WargaSSEMJModal = ({
         className="neu-glass-panel w-full max-w-6xl max-h-[90vh] overflow-hidden flex flex-col rounded-3xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="p-6 border-b border-white/20 flex justify-between items-center bg-white/50 backdrop-blur-md sticky top-0 z-10">
-          <div className="flex items-center gap-3">
-            <div className="p-2 neu-icon-wrapper rounded-xl text-violet-600">
-              <Users size={24} />
+        <div className="p-4 sm:p-6 border-b border-white/20 bg-white/50 backdrop-blur-md sticky top-0 z-10 space-y-4">
+          <div className="flex justify-between items-center gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="p-2 neu-icon-wrapper rounded-xl text-violet-600 shrink-0">
+                <Users size={24} />
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-xl font-bold text-slate-800">
+                  Warga SSEMJ{" "}
+                  <span className="text-sm font-bold text-violet-600 align-middle">({teachersAll.length} guru)</span>
+                </h2>
+                <p className="text-xs font-medium text-slate-500 truncate">
+                  {memuat ? "Menyelaras dengan eRPH..." : dikemaskini
+                    ? `Diselaraskan dengan pangkalan data eRPH · ${dikemaskini.toLocaleTimeString("ms-MY", { hour: "2-digit", minute: "2-digit" })}`
+                    : "Senarai Guru dan Kakitangan"}
+                </p>
+              </div>
             </div>
-            <div>
-              <h2 className="text-xl font-bold text-slate-800">
-                Warga SSEMJ
-              </h2>
-              <p className="text-xs font-medium text-slate-500">
-                Senarai Guru dan Kakitangan
-              </p>
+            <div className="flex items-center gap-2 shrink-0">
+              <button onClick={muat} disabled={memuat} className="p-2 neu-button text-slate-500 hover:text-violet-600" title="Segar semula dari eRPH">
+                <RefreshCw size={18} className={memuat ? "animate-spin" : ""} />
+              </button>
+              <button onClick={onClose} className="p-2 neu-button text-slate-500 hover:text-red-500">
+                <X size={20} />
+              </button>
             </div>
           </div>
-          <button onClick={onClose} className="p-2 neu-button text-slate-500 hover:text-red-500">
-            <X size={20} />
-          </button>
+
+          <div className="flex flex-col md:flex-row gap-3">
+            <div className="relative md:w-72 shrink-0">
+              <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 z-10 pointer-events-none" />
+              <input
+                value={cari}
+                onChange={(e) => setCari(e.target.value)}
+                placeholder="Cari nama, bidang, gred..."
+                style={{ paddingLeft: 34 }}
+                className="w-full pr-3 py-2 neu-input text-sm"
+              />
+            </div>
+            <div className="flex gap-2 overflow-x-auto custom-scrollbar pb-1">
+              {senaraiBidang.map((b) => (
+                <button
+                  key={b}
+                  onClick={() => setBidangPilihan(b)}
+                  className={`px-3 py-1.5 rounded-full text-[11px] font-bold whitespace-nowrap transition-colors ${
+                    bidangPilihan === b ? "bg-violet-600 text-white" : "bg-white text-slate-600 border border-slate-200 hover:border-violet-300"
+                  }`}
+                >
+                  {b === "SEMUA" ? `SEMUA (${teachersAll.length})` : b}
+                </button>
+              ))}
+            </div>
+          </div>
+          {ralat && <p className="text-xs font-medium text-amber-700">{ralat}</p>}
         </div>
 
         <div className="p-6 overflow-y-auto custom-scrollbar bg-slate-50/50 flex-1">
           {teachers.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-20 text-slate-400">
               <Users size={48} className="mb-4 opacity-20" />
-              <p>Tiada data guru dijumpai.</p>
+              <p>{memuat ? "Memuatkan senarai guru..." : cari || bidangPilihan !== "SEMUA" ? "Tiada guru sepadan dengan carian." : "Tiada data guru dijumpai."}</p>
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
               {teachers.map((teacher, index) => (
                 <div
-                  key={index}
+                  key={teacher.name + index}
                   className="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 hover:shadow-md transition-shadow flex flex-col gap-3"
                 >
                   <div className="flex items-start justify-between">
@@ -1778,6 +1911,7 @@ const AdminPanel = ({
   saveStats,
   takwimEvents,
   saveTakwim,
+  renderSumberData,
 }: {
   links: WebLink[];
   setLinks: (l: WebLink[]) => void;
@@ -1792,6 +1926,7 @@ const AdminPanel = ({
   saveStats: (s: number) => void;
   takwimEvents: TakwimEvent[];
   saveTakwim: (e: TakwimEvent[]) => void;
+  renderSumberData?: (kataLaluan: string) => React.ReactNode;
 }) => {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [password, setPassword] = useState("");
@@ -1870,6 +2005,9 @@ const AdminPanel = ({
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-10">
+        {/* Sumber Data & Statistik Guru / Murid */}
+        {renderSumberData?.(password)}
+
         {/* Manage Takwim 2026 */}
         <div className="neu-glass p-8 space-y-6 lg:col-span-2">
           <div className="flex justify-between items-center">
@@ -3136,6 +3274,11 @@ export default function App() {
   const [teachersList, setTeachersList] = useState<Teacher[]>([]);
 
   const [studentsList, setStudentsList] = useState<Student[]>([]);
+  const [konfigSumber, setKonfigSumber] = useState<KonfigSumber>({});
+  const [jadualGuru, setJadualGuru] = useState<Jadual | null>(null);
+  const [jadualMurid, setJadualMurid] = useState<Jadual | null>(null);
+  const [statusGuru, setStatusGuru] = useState({ memuat: true, ralat: "" });
+  const [statusMurid, setStatusMurid] = useState({ memuat: true, ralat: "" });
   const [isLoadingStudents, setIsLoadingStudents] = useState(false);
   const [studentsError, setStudentsError] = useState("");
 
@@ -3224,191 +3367,86 @@ export default function App() {
     }
   };
 
-  const fetchTeachersFromSheet = async () => {
+  // --- Sumber data guru / murid (dikongsi admin; jika tiada, guna Google Sheet asal) ---
+  const SUMBER_ASAL_GURU: Sumber = { jenis: "pautan", url: GOOGLE_SHEET_CSV_URL_TEACHERS, format: "gsheet", dikemaskini: "" };
+  const SUMBER_ASAL_MURID: Sumber = { jenis: "pautan", url: GOOGLE_SHEET_CSV_URL_MURID, format: "gsheet", dikemaskini: "" };
+
+  const fetchTeachersFromSheet = async (konfig?: KonfigSumber) => {
     setTeachersError("");
+    setStatusGuru({ memuat: true, ralat: "" });
+    const sumber = konfig?.guru || SUMBER_ASAL_GURU;
     try {
-      // Add cache buster to ensure fresh data
-      const response = await fetch(
-        `${GOOGLE_SHEET_CSV_URL_TEACHERS}&t=${new Date().getTime()}`,
+      const jadual = await muatJadual(sumber);
+      setJadualGuru(jadual);
+      const teachersData: Teacher[] = buangGuruBerulang(
+        keGuru(jadual).map((t) => ({ ...t, image: getDirectImageUrl(t.image.trim()) })),
       );
-      if (!response.ok) {
-        if (response.status === 400) {
-          throw new Error(
-            `Gagal mengakses Google Sheet (Kod: 400). Kemungkinan besar GID tab tidak betul atau anda tidak mempunyai kebenaran. Sila sahkan GID dan tetapan perkongsian "Anyone with the link".`,
-          );
-        }
-        throw new Error(
-          `Gagal mengakses Google Sheet (Kod: ${response.status}). Sila pastikan tetapan perkongsian adalah "Anyone with the link".`,
-        );
+      const teacherNames = teachersData.map((t) => t.name);
+
+      susunGuru(teachersData);
+
+      if (teacherNames.length > 0) {
+        setTeachersList(teachersData);
+        setStats((prev) => ({ ...prev, teachers: teacherNames.length }));
+        setAttendance((prev) => {
+          const newPresent = teacherNames.length - prev.absent;
+          return {
+            ...prev,
+            total: teacherNames.length,
+            present: newPresent >= 0 ? newPresent : 0,
+          };
+        });
+        setStatusGuru({ memuat: false, ralat: "" });
+      } else {
+        throw new Error('Tiada nama guru dijumpai. Pastikan lajur "NAMA" / "NAMA GURU" wujud dan mempunyai data.');
       }
-      const csvText = await response.text();
-
-      if (!csvText) {
-        throw new Error("Fail Google Sheet kosong atau tidak dapat dibaca.");
-      }
-
-      Papa.parse(csvText, {
-        header: true,
-        skipEmptyLines: true,
-        complete: (results) => {
-          const teacherNames: string[] = [];
-          const teachersData: Teacher[] = [];
-          results.data.forEach((row: any) => {
-            if (!row) return;
-            const lowerCaseRow: Record<string, string> = {};
-            Object.keys(row).forEach((key) => {
-              if (key) lowerCaseRow[key.toLowerCase().trim()] = row[key];
-            });
-
-            const teacherName =
-              lowerCaseRow["nama guru"] || lowerCaseRow["nama"];
-            const teacherBidang =
-              lowerCaseRow["bidang"] ||
-              lowerCaseRow["jabatan"] ||
-              lowerCaseRow["opsyen"] ||
-              "Tiada Maklumat";
-            const teacherEmail = lowerCaseRow["email"] || lowerCaseRow["e-mel"] || "";
-            const teacherPhone = lowerCaseRow["no hp"] || lowerCaseRow["no. hp"] || lowerCaseRow["telefon"] || "";
-            const teacherGrade = lowerCaseRow["gred"] || "";
-            const teacherImage = lowerCaseRow["gambar"] || lowerCaseRow["image"] || lowerCaseRow["foto"] || "";
-            const processedImage = getDirectImageUrl(teacherImage.trim());
-
-            if (teacherName && teacherName.trim() !== "") {
-              teacherNames.push(teacherName.trim());
-              teachersData.push({
-                name: teacherName.trim(),
-                bidang: teacherBidang.trim(),
-                email: teacherEmail.trim(),
-                phone: teacherPhone.trim(),
-                grade: teacherGrade.trim(),
-                image: processedImage,
-              });
-            }
-          });
-
-          // Sort teachersData based on specific hierarchy
-          const hierarchy = [
-            "PENGETUA",
-            "PENOLONG KANAN PENTADBIRAN",
-            "PENOLONG KANAN HEM",
-            "PENOLONG KANAN KOKURIKULUM",
-            "PENOLONG KANAN SENI",
-            "GKMP SAINS DAN MATEMATIK",
-            "GKMP BAHASA",
-            "GKMP SAINS KEMASYARAKATAN",
-            "KETUA BIDANG SENI MUZIK",
-            "KETUA BIDANG SENI TARI",
-            "KETUA BIDANG SENI VISUAL"
-          ];
-
-          teachersData.sort((a, b) => {
-            const bidangA = a.bidang.toUpperCase().trim();
-            const bidangB = b.bidang.toUpperCase().trim();
-            
-            const indexA = hierarchy.indexOf(bidangA);
-            const indexB = hierarchy.indexOf(bidangB);
-
-            // If both are in hierarchy, sort by index
-            if (indexA !== -1 && indexB !== -1) {
-              return indexA - indexB;
-            }
-            
-            // If only A is in hierarchy, A comes first
-            if (indexA !== -1) return -1;
-            
-            // If only B is in hierarchy, B comes first
-            if (indexB !== -1) return 1;
-            
-            // If neither is in hierarchy, sort by Bidang then Name
-            if (bidangA < bidangB) return -1;
-            if (bidangA > bidangB) return 1;
-            
-            return a.name.localeCompare(b.name);
-          });
-
-          if (teacherNames.length > 0) {
-            setTeachersList(teachersData);
-            setStats((prev) => ({ ...prev, teachers: teacherNames.length }));
-            setAttendance((prev) => {
-              const newPresent = teacherNames.length - prev.absent;
-              return {
-                ...prev,
-                total: teacherNames.length,
-                present: newPresent >= 0 ? newPresent : 0,
-              };
-            });
-          } else {
-            setTeachersError(
-              'Tiada nama guru dijumpai. Pastikan lajur "NAMA GURU" wujud dan mempunyai data.',
-            );
-          }
-        },
-        error: (error: any) => {
-          console.error("Error parsing teachers CSV:", error);
-          setTeachersError(
-            `Gagal memproses data guru. Sila semak format CSV. Ralat: ${error.message}`,
-          );
-        },
-      });
     } catch (error: any) {
-      console.error("Error fetching teachers CSV:", error);
-      setTeachersError(
-        error.message || "Ralat tidak diketahui semasa memuat turun data guru.",
-      );
+      console.error("Error fetching teachers:", error);
+      const msg = error.message || "Ralat tidak diketahui semasa memuat turun data guru.";
+      setStatusGuru({ memuat: false, ralat: msg });
+      // Sumber baharu gagal -> cuba Google Sheet asal supaya sistem tetap berfungsi
+      if (konfig?.guru) {
+        await fetchTeachersFromSheet({ ...konfig, guru: undefined });
+        setStatusGuru({ memuat: false, ralat: `${msg} (Sementara guna Google Sheet asal.)` });
+      } else {
+        setTeachersError(msg);
+      }
     }
   };
 
-  const fetchStudentsFromSheet = async () => {
+  const fetchStudentsFromSheet = async (konfig?: KonfigSumber) => {
     setIsLoadingStudents(true);
     setStudentsError("");
+    setStatusMurid({ memuat: true, ralat: "" });
+    const sumber = konfig?.murid || SUMBER_ASAL_MURID;
     try {
-      const response = await fetch(`${GOOGLE_SHEET_CSV_URL_MURID}&t=${new Date().getTime()}`);
-      if (!response.ok) {
-        throw new Error("Gagal mengakses Google Sheet Murid.");
+      const jadual = await muatJadual(sumber);
+      setJadualMurid(jadual);
+      const studentsData: Student[] = keMurid(jadual);
+      if (!studentsData.length) {
+        throw new Error('Tiada nama murid dijumpai. Pastikan lajur "NAMA" wujud dan mempunyai data.');
       }
-      const csvText = await response.text();
-
-      Papa.parse(csvText, {
-        header: true,
-        skipEmptyLines: true,
-        complete: (results) => {
-          const studentsData: Student[] = [];
-          results.data.forEach((row: any) => {
-            if (!row) return;
-            const lowerCaseRow: Record<string, string> = {};
-            Object.keys(row).forEach((key) => {
-              if (key) lowerCaseRow[key.toLowerCase().trim()] = row[key];
-            });
-
-            const daftarMurid = lowerCaseRow["daftar murid"] || "";
-            const nama = lowerCaseRow["nama"] || lowerCaseRow["nama murid"] || "";
-            const tingkatan = lowerCaseRow["tingkatan"] || lowerCaseRow["kelas"] || "";
-            const kadPengenalan = lowerCaseRow["kad pengenalan"] || lowerCaseRow["kp"] || lowerCaseRow["ic"] || "";
-            const bidang = lowerCaseRow["bidang"] || "";
-
-            if (nama && nama.trim() !== "") {
-              studentsData.push({
-                daftarMurid: daftarMurid.trim(),
-                nama: nama.trim(),
-                tingkatan: tingkatan.trim(),
-                kadPengenalan: kadPengenalan.trim(),
-                bidang: bidang.trim(),
-              });
-            }
-          });
-          setStudentsList(studentsData);
-          setStats((prev) => ({ ...prev, students: studentsData.length }));
-          setIsLoadingStudents(false);
-        },
-        error: (error: any) => {
-          setStudentsError(`Gagal memproses data murid: ${error.message}`);
-          setIsLoadingStudents(false);
-        }
-      });
-    } catch (error: any) {
-      setStudentsError(error.message || "Ralat memuat turun data murid.");
+      setStudentsList(studentsData);
+      setStats((prev) => ({ ...prev, students: studentsData.length }));
+      setStatusMurid({ memuat: false, ralat: "" });
       setIsLoadingStudents(false);
+    } catch (error: any) {
+      const msg = error.message || "Ralat memuat turun data murid.";
+      setStatusMurid({ memuat: false, ralat: msg });
+      if (konfig?.murid) {
+        await fetchStudentsFromSheet({ ...konfig, murid: undefined });
+        setStatusMurid({ memuat: false, ralat: `${msg} (Sementara guna Google Sheet asal.)` });
+      } else {
+        setStudentsError(msg);
+        setIsLoadingStudents(false);
+      }
     }
+  };
+
+  const muatSumberData = async (k?: KonfigSumber) => {
+    const konfig = k || (await ambilKonfig());
+    setKonfigSumber(konfig);
+    await Promise.all([fetchTeachersFromSheet(konfig), fetchStudentsFromSheet(konfig)]);
   };
 
   const handleTransferStudent = (kadPengenalan: string) => {
@@ -3667,8 +3705,7 @@ export default function App() {
 
   useEffect(() => {
     fetchLinksFromSheet();
-    fetchTeachersFromSheet();
-    fetchStudentsFromSheet();
+    muatSumberData();
     fetchKeberadaanFromSheet();
     fetchAnnouncements();
     fetchStats();
@@ -3936,6 +3973,18 @@ export default function App() {
                    saveStats={saveStats}
                    takwimEvents={takwimEvents}
                    saveTakwim={saveTakwim}
+                   renderSumberData={(kataLaluan: string) => (
+                     <SumberDataPanel
+                       kataLaluan={kataLaluan}
+                       konfig={konfigSumber}
+                       setKonfig={(k) => muatSumberData(k)}
+                       jadualGuru={jadualGuru}
+                       jadualMurid={jadualMurid}
+                       statusGuru={statusGuru}
+                       statusMurid={statusMurid}
+                       muatSemula={() => muatSumberData()}
+                     />
+                   )}
                  />
                )}
              </motion.div>
