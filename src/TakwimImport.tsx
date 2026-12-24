@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Upload, Link as LinkIcon, Loader2, FileText, ExternalLink, RefreshCw, CheckCircle2, AlertTriangle } from "lucide-react";
 import { bacaFailGrid, muatGrid, failKeBase64, labelFormat } from "./dataSource";
-import { takwimDariGrid, kategoriAcara, type AcaraTakwim, type SumberTakwim } from "./takwim";
+import { takwimDariGrid, gridTakwimDariPdf, kategoriAcara, type AcaraTakwim, type SumberTakwim } from "./takwim";
 
 const KAT = ["Pengurusan", "Kurikulum", "HEM", "Kokurikulum", "Kesenian", "Umum"];
 const HEADER_TAKWIM = /tarikh|^tkh|^date$/i;
@@ -41,11 +41,12 @@ export const TakwimImport = ({
     setMesej(null);
     setPra(null);
     try {
+      const tahunLalai = Number((asal.jenis === "fail" ? asal.file.name : asal.url).match(/20\d\d/)?.[0]) || new Date().getFullYear();
+      const pilihan = { headerRe: HEADER_TAKWIM, pdfKeGrid: (pg: any) => gridTakwimDariPdf(pg, tahunLalai) };
       const { grid, format } =
         asal.jenis === "fail"
-          ? await bacaFailGrid(asal.file, HEADER_TAKWIM)
-          : await muatGrid({ jenis: "pautan", url: asal.url, dikemaskini: "" }, HEADER_TAKWIM);
-      const tahunLalai = Number((asal.jenis === "fail" ? asal.file.name : asal.url).match(/20\d\d/)?.[0]) || new Date().getFullYear();
+          ? await bacaFailGrid(asal.file, pilihan)
+          : await muatGrid({ jenis: "pautan", url: asal.url, dikemaskini: "" }, pilihan);
       const h = takwimDariGrid(grid, tahunLalai);
       if (h.ralat) throw new Error(h.ralat);
       setPra({ acara: h.acara, kolum: h.kolum, format, asal });

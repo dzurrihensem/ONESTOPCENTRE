@@ -150,18 +150,36 @@ const bacaDocx = async (buf: ArrayBuffer): Promise<string[][]> => {
   const tables = [...doc.querySelectorAll("table")];
   if (!tables.length) throw new Error("Tiada jadual dijumpai dalam fail Word.");
   // gabungkan semua jadual (biasanya satu jadual panjang, atau satu jadual setiap kelas)
+  // sel bergabung (colspan / rowspan) dikembangkan supaya lajur kekal sejajar;
+  // setiap perenggan dalam sel dipisahkan dengan \u2029 (aktiviti berasingan)
   const grid: string[][] = [];
-  tables.forEach((t) =>
-    t.querySelectorAll("tr").forEach((tr) =>
-      grid.push([...tr.querySelectorAll("td,th")].map((c) =>
-        // setiap perenggan dalam sel dipisahkan dengan baris baharu
-        [...c.querySelectorAll("p")].map((p) => p.textContent || "").filter(Boolean).join("\n") || c.textContent || "")),
-    ),
-  );
+  tables.forEach((t) => {
+    const tunggu: Record<number, { teks: string; baki: number }> = {};
+    t.querySelectorAll("tr").forEach((tr) => {
+      const r: string[] = [];
+      let col = 0;
+      const isi = () => { while (tunggu[col]?.baki > 0) { r[col] = ""; tunggu[col].baki--; col++; } };
+      tr.querySelectorAll("td,th").forEach((c) => {
+        isi();
+        const teks = [...c.querySelectorAll("p")].map((p) => p.textContent || "").filter(Boolean).join("\u2029") || c.textContent || "";
+        const cs = Math.max(1, Number(c.getAttribute("colspan")) || 1);
+        const rs = Math.max(1, Number(c.getAttribute("rowspan")) || 1);
+        for (let k = 0; k < cs; k++) {
+          r[col] = k === 0 ? teks : "";
+          if (rs > 1) tunggu[col] = { teks, baki: rs - 1 };
+          col++;
+        }
+      });
+      isi();
+      grid.push(r.map((x) => x ?? ""));
+    });
+  });
   return grid;
 };
 
-const bacaPdf = async (buf: ArrayBuffer, headerRe: RegExp = /nama/i): Promise<string[][]> => {
+export type PilihanBaca = { headerRe?: RegExp; pdfKeGrid?: (pages: { x: number; y: number; s: string; w?: number }[][]) => string[][] };
+
+const bacaPdf = async (buf: ArrayBuffer, headerRe: RegExp = /nama/i, pdfKeGrid?: PilihanBaca["pdfKeGrid"]): Promise<string[][]> => {
   const pdfjs: any = await import("pdfjs-dist");
   const worker: any = await import("pdfjs-dist/build/pdf.worker.min.mjs?url");
   pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
@@ -169,12 +187,15 @@ const bacaPdf = async (buf: ArrayBuffer, headerRe: RegExp = /nama/i): Promise<st
 
   type Item = { x: number; y: number; s: string };
   const barisSemua: Item[][] = [];
+  const halaman: Item[][] = [];
   for (let p = 1; p <= pdf.numPages; p++) {
     const page = await pdf.getPage(p);
     const tc = await page.getTextContent();
     const items: Item[] = tc.items
       .filter((i: any) => i.str && i.str.trim())
-      .map((i: any) => ({ x: i.transform[4], y: i.transform[5], s: i.str.trim() }));
+      .map((i: any) => ({ x: i.transform[4], y: i.transform[5], s: i.str.trim(), w: i.width }));
+    halaman.push(items.slice());
+    if (pdfKeGrid) continue;
     items.sort((a, b) => b.y - a.y || a.x - b.x);
     let semasa: Item[] = [];
     let yS = Infinity;
@@ -188,7 +209,8 @@ const bacaPdf = async (buf: ArrayBuffer, headerRe: RegExp = /nama/i): Promise<st
     }
     if (semasa.length) barisSemua.push(semasa);
   }
-  if (!barisSemua.length) throw new Error("PDF ini tiada teks (mungkin imbasan gambar). Sila guna Excel/Google Sheet.");
+  if (!halaman.some((h) => h.length)) throw new Error("PDF ini tiada teks (mungkin imbasan gambar). Sila guna Excel/Google Sheet.");
+  if (pdfKeGrid) return pdfKeGrid(halaman);
 
   // lajur ditentukan oleh kedudukan x baris header
   const hdr = barisSemua.find((b) => b.some((i) => headerRe.test(i.s))) ||
@@ -206,11 +228,11 @@ const bacaPdf = async (buf: ArrayBuffer, headerRe: RegExp = /nama/i): Promise<st
   return grid;
 };
 
-const bacaBuf = async (buf: ArrayBuffer, format: string, headerRe?: RegExp) =>
-  format === "pdf" ? bacaPdf(buf, headerRe) : format === "docx" ? bacaDocx(buf) : bacaXlsx(buf, format);
+const bacaBuf = async (buf: ArrayBuffer, format: string, o: PilihanBaca = {}) =>
+  format === "pdf" ? bacaPdf(buf, o.headerRe, o.pdfKeGrid) : format === "docx" ? bacaDocx(buf) : bacaXlsx(buf, format);
 
 /** Muat jadual mentah (grid) daripada pautan / fail yang disimpan */
-export const muatGrid = async (sumber: Sumber, headerRe?: RegExp): Promise<{ grid: string[][]; format: string }> => {
+export const muatGrid = async (sumber: Sumber, o: PilihanBaca = {}): Promise<{ grid: string[][]; format: string }> => {
   // Google Sheet: cuba CSV terus dahulu (laju, tak perlu pelayan)
   const csv = sumber.jenis === "pautan" ? gsheetCsvUrl(sumber.url) : null;
   if (csv) {
@@ -223,14 +245,14 @@ export const muatGrid = async (sumber: Sumber, headerRe?: RegExp): Promise<{ gri
   }
   const { buf, nama, mime } = await muatTurun(sumber);
   const format = kesanFormat(buf, nama, mime);
-  return { grid: await bacaBuf(buf, format, headerRe), format };
+  return { grid: await bacaBuf(buf, format, o), format };
 };
 
 /** Baca grid terus daripada fail yang dipilih pengguna (tanpa pelayan) */
-export const bacaFailGrid = async (f: File, headerRe?: RegExp): Promise<{ grid: string[][]; format: string }> => {
+export const bacaFailGrid = async (f: File, o: PilihanBaca = {}): Promise<{ grid: string[][]; format: string }> => {
   const buf = await f.arrayBuffer();
   const format = kesanFormat(buf, f.name, f.type);
-  return { grid: await bacaBuf(buf, format, headerRe), format };
+  return { grid: await bacaBuf(buf, format, o), format };
 };
 
 export const muatJadual = async (sumber: Sumber): Promise<Jadual> => {

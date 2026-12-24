@@ -1194,6 +1194,21 @@ const Calendar = ({ events }: { events: TakwimEvent[] }) => {
     return new Date(now.getTime() - offset).toISOString().slice(0, 10);
   }); // Default to Today's local date string
 
+  // Jika takwim belum bermula (cth. takwim tahun depan), buka terus bulan pertama takwim
+  const [sudahLompat, setSudahLompat] = useState(false);
+  useEffect(() => {
+    if (sudahLompat || !events.length) return;
+    const kini = new Date();
+    const bulanIni = `${kini.getFullYear()}-${String(kini.getMonth() + 1).padStart(2, "0")}`;
+    const pertama = events.map((e) => e.date).sort()[0];
+    if (pertama && pertama.slice(0, 7) > bulanIni) {
+      const [y, m] = pertama.split("-").map(Number);
+      setCurrentDate(new Date(y, m - 1, 1));
+      setSelectedDate(pertama);
+    }
+    setSudahLompat(true);
+  }, [events]);
+
   const daysInMonth = (year: number, month: number) => new Date(year, month + 1, 0).getDate();
   const firstDayOfMonth = (year: number, month: number) => new Date(year, month, 1).getDay();
 
@@ -1410,6 +1425,12 @@ const Dashboard = ({
   const senaraiKategori = ["Semua", ...["Pengurusan", "Kurikulum", "HEM", "Kokurikulum", "Kesenian", "Umum"].filter((k) =>
     takwimEvents.some((e) => kategoriAcara(e) === k))];
   const takwimDitapis = kategoriTakwim === "Semua" ? takwimEvents : takwimEvents.filter((e) => kategoriAcara(e) === kategoriTakwim);
+  // tahun takwim ikut acara yang dimuat naik (tahun paling banyak acara)
+  const tahunTakwim = (() => {
+    const k: Record<string, number> = {};
+    takwimEvents.forEach((e) => (k[e.date.slice(0, 4)] = (k[e.date.slice(0, 4)] || 0) + 1));
+    return Object.entries(k).sort((a, b) => b[1] - a[1])[0]?.[0] || String(new Date().getFullYear());
+  })();
 
   const chartData = [
     { name: "Hadir", value: attendance.present, color: "#10b981" },
@@ -1461,7 +1482,7 @@ const Dashboard = ({
             <div className="p-2 neu-icon-wrapper rounded-xl text-indigo-500">
               <CalendarCheck size={20} />
             </div>
-            Takwim Sekolah 2026
+            Takwim Sekolah {tahunTakwim}
           </h2>
           <div className="flex items-center gap-2">
              <button 
@@ -2052,7 +2073,7 @@ const AdminPanel = ({
           <div className="flex justify-between items-center">
             <h3 className="text-lg font-bold text-gray-800 flex items-center gap-2">
               <CalendarCheck size={20} className="text-indigo-500" />
-              Urus Takwim Sekolah 2026
+              Urus Takwim Sekolah {(() => { const y = [...new Set(takwimEvents.map((e) => e.date.slice(0, 4)))].sort(); return y.length ? (y.length > 1 ? `${y[0]}–${y[y.length - 1]}` : y[0]) : new Date().getFullYear(); })()}
             </h3>
             <div className="flex gap-3">
                {showConfirmDelete ? (
@@ -3012,7 +3033,7 @@ export default function App() {
     try {
       const { grid } = await muatGrid(
         { jenis: "pautan", url: GOOGLE_SHEET_CSV_URL_TAKWIM_READ, format: "gsheet", dikemaskini: "" },
-        /tarikh|^tkh|^date$/i,
+        { headerRe: /tarikh|^tkh|^date$/i },
       );
       const { acara } = takwimDariGrid(grid, 2026);
       if (acara.length) setTakwimEvents(acara as TakwimEvent[]);
