@@ -6,6 +6,7 @@ import { SumberDataPanel } from "./SumberDataPanel";
 import { EnrolmenMurid } from "./EnrolmenMurid";
 import { AplikasiCarousel } from "./AplikasiCarousel";
 import { TakwimBento } from "./TakwimBento";
+import { RuangPesanan } from "./RuangPesanan";
 import { UrusIkonAplikasi } from "./UrusIkonAplikasi";
 import { ambilIkon, ikonSimpanan, type PetaIkon } from "./ikonAplikasi";
 import { TakwimImport } from "./TakwimImport";
@@ -63,6 +64,7 @@ import {
   BarChart3,
   Copy,
   Check,
+  MessagesSquare,
 } from "lucide-react";
 
 // --- Helpers ---
@@ -2233,6 +2235,15 @@ const AdminPanel = ({
           </div>
         </div>
 
+        {/* Moderasi Ruang Pesanan */}
+        <div className="neu-glass p-8 space-y-6 lg:col-span-2">
+          <h3 className="text-lg font-bold text-gray-800 flex items-center gap-2">
+            <MessagesSquare size={20} className="text-indigo-500" /> Moderasi Ruang Pesanan
+          </h3>
+          <p className="text-xs text-gray-500">Admin boleh memadam mana-mana pesanan atau balasan yang tidak sesuai.</p>
+          <RuangPesanan gambarUrl={getDirectImageUrl} kataLaluanAdmin={password} padat />
+        </div>
+
         {/* Manage Announcements */}
         <div className="neu-glass p-8 space-y-6 lg:col-span-2">
           <div className="flex justify-between items-center">
@@ -3441,6 +3452,7 @@ export default function App() {
     { id: "murid", label: "Murid", icon: Users },
     { id: "pautan", label: "Senarai Pautan", icon: Link },
     { id: "keberadaan", label: "Borang Keberadaan", icon: ClipboardList },
+    { id: "pesanan", label: "Ruang Pesanan", icon: MessagesSquare },
     // { id: "panitia", label: "Pengurusan Panitia", icon: FolderOpen },
     { id: "admin", label: "Admin", icon: Settings },
   ];
@@ -3677,6 +3689,9 @@ export default function App() {
                )}
                {activeTab === "panitia" && (
                  <PengurusanPanitia files={files} setFiles={setFiles} />
+               )}
+               {activeTab === "pesanan" && (
+                 <RuangPesanan gambarUrl={getDirectImageUrl} />
                )}
                {activeTab === "keberadaan" && (
                  <KeberadaanForm teachers={teachersList} attendance={attendance} />
