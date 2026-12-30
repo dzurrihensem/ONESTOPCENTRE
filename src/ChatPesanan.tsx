@@ -133,6 +133,8 @@ export const ChatTerapung = ({ gambarUrl, sembunyi }: { gambarUrl: (u: string) =
   const [balasKe, setBalasKe] = useState<Benang | null>(null);
   const [sibuk, setSibuk] = useState(false);
   const [ralat, setRalat] = useState("");
+  const [mintaLogin, setMintaLogin] = useState(false); // dialog "Masukkan Login ID"
+  const [ralatLogin, setRalatLogin] = useState("");
   const bawah = useRef<HTMLDivElement>(null);
   const kotak = useRef<HTMLTextAreaElement>(null);
 
@@ -152,19 +154,25 @@ export const ChatTerapung = ({ gambarUrl, sembunyi }: { gambarUrl: (u: string) =
   }, [k.buka]);
 
   const tamat = (e: any) => { if (e.status === 401) { simpanSesi(null); set({ sesi: null }); } setRalat(e.message); };
+  const hantarDengan = async (s: Sesi) => {
+    const d = await apiPesanan({ aksi: "hantar", token: s.token, teks, balasKepada: balasKe?.id });
+    set({ senarai: d.pesanan }); setTeks(""); setBalasKe(null);
+  };
+  // log masuk dari dialog; jika ada pesanan yang sedang ditaip, terus hantar
   const masuk = async () => {
-    setSibuk(true); setRalat("");
-    try { const d = await apiPesanan({ aksi: "log-masuk", login }); simpanSesi(d); set({ sesi: d }); setLogin(""); }
-    catch (e: any) { setRalat(e.message); }
+    if (!login.trim()) return;
+    setSibuk(true); setRalatLogin(""); setRalat("");
+    try {
+      const d = await apiPesanan({ aksi: "log-masuk", login }); simpanSesi(d); set({ sesi: d }); setLogin(""); setMintaLogin(false);
+      if (teks.trim()) { try { await hantarDengan(d); } catch (e: any) { tamat(e); } }
+    } catch (e: any) { setRalatLogin(e.message); }
     setSibuk(false);
   };
   const hantar = async () => {
-    if (!sesi || !teks.trim()) return;
+    if (!teks.trim()) return;
+    if (!sesi) { setRalatLogin(""); setMintaLogin(true); return; }
     setSibuk(true); setRalat("");
-    try {
-      const d = await apiPesanan({ aksi: "hantar", token: sesi.token, teks, balasKepada: balasKe?.id });
-      set({ senarai: d.pesanan }); setTeks(""); setBalasKe(null);
-    } catch (e: any) { tamat(e); }
+    try { await hantarDengan(sesi); } catch (e: any) { tamat(e); if (e.status === 401) setMintaLogin(true); }
     setSibuk(false);
   };
   const padam = async (id: string) => {
@@ -196,10 +204,12 @@ export const ChatTerapung = ({ gambarUrl, sembunyi }: { gambarUrl: (u: string) =
             <div className="flex-1 min-w-0">
               <p className="font-bold text-sm leading-tight">Ruang Pesanan Guru</p>
               <p className="text-[10px] text-violet-100 truncate">
-                {sesi ? <>Log masuk: {sesi.guru.nama}{sesi.guru.moderator && " · Moderator"}</> : "Log masuk dengan Login ID eRPH untuk menulis"}
+                {sesi ? <>Log masuk: {sesi.guru.nama}{sesi.guru.moderator && " · Moderator"}</> : "Tulis pesanan — Login ID eRPH diminta semasa hantar"}
               </p>
             </div>
-            {sesi && <button onClick={() => { simpanSesi(null); set({ sesi: null }); }} className="p-1.5 rounded-lg hover:bg-white/15" title="Log keluar"><LogOut size={16} /></button>}
+            {sesi
+              ? <button onClick={() => { simpanSesi(null); set({ sesi: null }); }} className="p-1.5 rounded-lg hover:bg-white/15" title="Log keluar"><LogOut size={16} /></button>
+              : <button onClick={() => { setRalatLogin(""); setMintaLogin(true); }} className="px-2.5 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-[11px] font-bold inline-flex items-center gap-1"><LogIn size={13} /> Log masuk</button>}
             <button onClick={tutupChat} className="p-1.5 rounded-lg hover:bg-white/15" title="Tutup (Esc)"><X size={18} /></button>
           </div>
 
@@ -214,7 +224,7 @@ export const ChatTerapung = ({ gambarUrl, sembunyi }: { gambarUrl: (u: string) =
             ) : benang.map((b) => (
               <div key={b.id} className="space-y-1.5">
                 <Gelembung m={b} milik={b.pid === sesi?.guru.pid} gambarUrl={gambarUrl}
-                  onBalas={sesi ? () => { setBalasKe(b); kotak.current?.focus(); } : undefined}
+                  onBalas={() => { setBalasKe(b); kotak.current?.focus(); }}
                   onPadam={bolehPadam(b) ? () => padam(b.id) : undefined} />
                 {b.balasan.map((r) => (
                   <Gelembung key={r.id} m={r} kecil membalas={b.nama.split(" ").slice(0, 2).join(" ")} milik={r.pid === sesi?.guru.pid} gambarUrl={gambarUrl}
@@ -228,8 +238,6 @@ export const ChatTerapung = ({ gambarUrl, sembunyi }: { gambarUrl: (u: string) =
           {/* kaki: log masuk / tulis */}
           <div className="shrink-0 border-t border-slate-200 bg-white p-3 space-y-2 pb-[max(12px,env(safe-area-inset-bottom))]">
             {ralat && <p className="text-[11px] font-medium text-red-600">{ralat}</p>}
-            {sesi ? (
-              <>
                 {balasKe && (
                   <div className="flex items-center gap-2 text-[11px] bg-violet-50 text-violet-700 rounded-lg px-2.5 py-1.5">
                     <Reply size={12} className="shrink-0" />
@@ -248,22 +256,30 @@ export const ChatTerapung = ({ gambarUrl, sembunyi }: { gambarUrl: (u: string) =
                     {sibuk ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
                   </button>
                 </div>
-              </>
-            ) : (
-              <>
-              <p className="text-[10px] text-slate-500">Guna Login ID yang sama seperti untuk masuk sistem eRPH (cth. <b>seni02</b>), atau e-mel yang didaftarkan dalam eRPH.</p>
-              <div className="flex gap-2">
-                <input value={login} onChange={(e) => setLogin(e.target.value)} onKeyDown={(e) => e.key === "Enter" && masuk()}
-                  placeholder="Login ID eRPH" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} inputMode="email"
-                  className="flex-1 min-w-0 px-3 py-2.5 bg-slate-100 rounded-2xl text-sm outline-none focus:ring-2 focus:ring-violet-300" />
-                <button onClick={masuk} disabled={sibuk || !login.trim()}
-                  className="px-4 rounded-2xl bg-violet-600 hover:bg-violet-700 text-white font-bold text-sm inline-flex items-center gap-1.5 disabled:opacity-40">
-                  {sibuk ? <Loader2 size={15} className="animate-spin" /> : <LogIn size={15} />} Masuk
-                </button>
-              </div>
-              </>
-            )}
           </div>
+
+          {/* dialog: Masukkan Login ID (kali pertama / sesi tamat) */}
+          {mintaLogin && (
+            <div className="absolute inset-0 z-10 bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-5" onClick={() => !sibuk && setMintaLogin(false)}>
+              <form onClick={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); masuk(); }}
+                className="w-full max-w-[320px] bg-white rounded-3xl shadow-2xl p-5 space-y-3">
+                <div className="flex items-center gap-2">
+                  <span className="p-2 rounded-xl bg-violet-100 text-violet-700"><LogIn size={18} /></span>
+                  <p className="font-black text-slate-800 flex-1">Masukkan Login ID</p>
+                  <button type="button" onClick={() => setMintaLogin(false)} className="p-1 text-slate-400 hover:text-slate-700"><X size={18} /></button>
+                </div>
+                <p className="text-[11px] text-slate-500 leading-relaxed">Guna Login ID yang sama seperti untuk masuk sistem <b>eRPH</b>, atau e-mel yang didaftarkan dalam eRPH. Ini hanya perlu sekali pada peranti ini.</p>
+                <input autoFocus value={login} onChange={(e) => setLogin(e.target.value)}
+                  placeholder="Login ID eRPH" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} inputMode="email"
+                  className="w-full px-3.5 py-3 bg-slate-100 border border-slate-200 rounded-2xl text-base outline-none focus:ring-2 focus:ring-violet-300" />
+                {ralatLogin && <p className="text-[11px] font-medium text-red-600">{ralatLogin}</p>}
+                <button type="submit" disabled={sibuk || !login.trim()}
+                  className="w-full py-3 rounded-2xl bg-violet-600 hover:bg-violet-700 text-white font-bold text-sm inline-flex items-center justify-center gap-2 disabled:opacity-40">
+                  {sibuk ? <Loader2 size={16} className="animate-spin" /> : <LogIn size={16} />} {teks.trim() ? "Masuk & hantar" : "Masuk"}
+                </button>
+              </form>
+            </div>
+          )}
         </div>
       )}
     </>
