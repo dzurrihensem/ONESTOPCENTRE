@@ -250,15 +250,18 @@ export const ChatTerapung = ({ gambarUrl, sembunyi }: { gambarUrl: (u: string) =
                 </div>
               </>
             ) : (
+              <>
+              <p className="text-[10px] text-slate-500">Guna Login ID yang sama seperti untuk masuk sistem eRPH (cth. <b>seni02</b>), atau e-mel yang didaftarkan dalam eRPH.</p>
               <div className="flex gap-2">
                 <input value={login} onChange={(e) => setLogin(e.target.value)} onKeyDown={(e) => e.key === "Enter" && masuk()}
-                  placeholder="Login ID eRPH" autoComplete="username"
+                  placeholder="Login ID eRPH" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} inputMode="email"
                   className="flex-1 min-w-0 px-3 py-2.5 bg-slate-100 rounded-2xl text-sm outline-none focus:ring-2 focus:ring-violet-300" />
                 <button onClick={masuk} disabled={sibuk || !login.trim()}
                   className="px-4 rounded-2xl bg-violet-600 hover:bg-violet-700 text-white font-bold text-sm inline-flex items-center gap-1.5 disabled:opacity-40">
                   {sibuk ? <Loader2 size={15} className="animate-spin" /> : <LogIn size={15} />} Masuk
                 </button>
               </div>
+              </>
             )}
           </div>
         </div>

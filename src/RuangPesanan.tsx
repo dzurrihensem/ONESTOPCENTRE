@@ -197,7 +197,7 @@ export const RuangPesanan = ({ gambarUrl, kataLaluanAdmin, padat, ringkas }: {
   const logMasukRingkas = !kataLaluanAdmin && !sesi && (
     <div className="flex gap-2">
       <input value={login} onChange={(e) => setLogin(e.target.value)} onKeyDown={(e) => e.key === "Enter" && masuk()}
-        placeholder="Login ID eRPH" autoComplete="username" className="px-3 py-2 neu-input text-sm w-36 sm:w-40" />
+        placeholder="Login ID eRPH" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} inputMode="email" className="px-3 py-2 neu-input text-sm w-36 sm:w-40" />
       <button onClick={masuk} disabled={sibuk || !login.trim()}
         className="px-3 py-2 bg-violet-600 hover:bg-violet-700 text-white rounded-xl font-bold text-xs inline-flex items-center gap-1.5 disabled:opacity-40" title="Log masuk untuk menulis & membalas">
         {sibuk ? <Loader2 size={14} className="animate-spin" /> : <LogIn size={14} />} Masuk
@@ -322,7 +322,7 @@ export const RuangPesanan = ({ gambarUrl, kataLaluanAdmin, padat, ringkas }: {
               </div>
               <div className="flex gap-2">
                 <input value={login} onChange={(e) => setLogin(e.target.value)} onKeyDown={(e) => e.key === "Enter" && masuk()}
-                  placeholder="Login ID eRPH" autoComplete="username" className="px-4 py-2.5 neu-input text-sm w-44" />
+                  placeholder="Login ID eRPH" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} inputMode="email" className="px-4 py-2.5 neu-input text-sm w-44" />
                 <button onClick={masuk} disabled={sibuk || !login.trim()}
                   className="px-4 py-2.5 bg-violet-600 hover:bg-violet-700 text-white rounded-xl font-bold text-sm inline-flex items-center gap-2 disabled:opacity-40">
                   {sibuk ? <Loader2 size={16} className="animate-spin" /> : <LogIn size={16} />} Masuk

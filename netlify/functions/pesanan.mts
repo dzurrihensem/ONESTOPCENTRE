@@ -85,11 +85,23 @@ const cariGuru = async (login: string) => {
   const iN = h.findIndex((x) => x === "nama guru" || x === "nama");
   const iG = h.findIndex((x) => /gambar|foto/.test(x));
   const iB = h.findIndex((x) => /bidang|jawatan/.test(x));
-  const sasar = login.trim().toLowerCase();
-  const row = g.slice(hi + 1).find((row) => (row[iL] || "").trim().toLowerCase() === sasar && (row[iN] || "").trim());
+  // Seragamkan input (telefon kadang-kadang menambah ruang, huruf besar, aksara tersembunyi atau
+  // menukar aksara biasa kepada aksara "pintar"): buang semua ruang & aksara tak nampak, huruf kecil.
+  const seragam = (v: string) => (v || "").normalize("NFKC").replace(/[\s\u200B-\u200D\u2060\uFEFF]/g, "")
+    .replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D]/g, '"').toLowerCase();
+  const iE = h.findIndex((x) => /^e-?mel$|^email$/.test(x));
+  const sasar = seragam(login);
+  const ada = (row: string[]) => !!(row[iN] || "").trim();
+  const baris = g.slice(hi + 1);
+  // 1) padan Login ID; 2) jika tiada, padan e-mel (cth. g-xxxx@moe-dl.edu.my)
+  const row = baris.find((r) => ada(r) && seragam(r[iL]) === sasar)
+    || (sasar.includes("@") && iE >= 0 ? baris.find((r) => ada(r) && seragam(r[iE]) === sasar) : undefined);
   if (!row) return null;
-  return { nama: row[iN].trim(), gambar: iG >= 0 ? (row[iG] || "").trim() : "", bidang: iB >= 0 ? (row[iB] || "").trim() : "" };
+  return { login: (row[iL] || "").trim(), nama: row[iN].trim(), gambar: iG >= 0 ? (row[iG] || "").trim() : "", bidang: iB >= 0 ? (row[iB] || "").trim() : "" };
 };
+
+// maklumat guru yang boleh dipaparkan (Login ID TIDAK disertakan)
+const awam = (g: { nama: string; gambar: string; bidang: string }) => ({ nama: g.nama, gambar: g.gambar, bidang: g.bidang });
 
 // ---------- simpanan ----------
 const KUNCI = "pesanan";
@@ -117,12 +129,13 @@ const handler = async (req: Request) => {
   const body: any = await req.json().catch(() => ({}));
 
   if (body.aksi === "log-masuk") {
-    const login = String(body.login || "").trim();
+    let login = String(body.login || "").trim();
     if (!login || login.length > 60) return json({ ralat: "Sila masukkan Login ID eRPH." }, 400);
     const guru = await cariGuru(login);
-    if (!guru) return json({ ralat: "Login ID tidak dijumpai dalam sistem eRPH." }, 401);
-    const pid = await pidDari(login);
-    return json({ token: await buatToken(login, pid), guru: { ...guru, pid, moderator: isModerator(guru.nama) } });
+    if (!guru) return json({ ralat: "Login ID tidak dijumpai dalam sistem eRPH. Pastikan ia sama seperti Login ID yang digunakan untuk masuk eRPH (cth. seni02), atau cuba guna e-mel yang didaftarkan dalam eRPH." }, 401);
+    const pid = await pidDari(guru.login);
+    login = guru.login;
+    return json({ token: await buatToken(login, pid), guru: { ...awam(guru), pid, moderator: isModerator(guru.nama) } });
   }
 
   // semak sesi sedia ada & kemas kini maklumat guru (nama, gambar, status moderator)
@@ -131,7 +144,7 @@ const handler = async (req: Request) => {
     if (!t) return json({ ralat: "Sesi tamat. Sila log masuk semula." }, 401);
     const guru = await cariGuru(t.l);
     if (!guru) return json({ ralat: "Akaun anda tiada lagi dalam sistem eRPH." }, 401);
-    return json({ guru: { ...guru, pid: t.p, moderator: isModerator(guru.nama) } });
+    return json({ guru: { ...awam(guru), pid: t.p, moderator: isModerator(guru.nama) } });
   }
 
   if (body.aksi === "hantar") {
@@ -143,7 +156,7 @@ const handler = async (req: Request) => {
     // pastikan guru masih berdaftar dalam eRPH & ambil nama/gambar terkini
     const guru = await cariGuru(t.l);
     if (!guru) return json({ ralat: "Akaun anda tiada lagi dalam sistem eRPH." }, 403);
-    const m: Mesej = { id: crypto.randomUUID(), pid: t.p, ...guru, teks, masa: new Date().toISOString() };
+    const m: Mesej = { id: crypto.randomUUID(), pid: t.p, ...awam(guru), teks, masa: new Date().toISOString() };
     return ubah(store, (s) => {
       // had kadar: maks 6 mesej seminit bagi setiap guru
       const seminit = Date.now() - 60000;
