@@ -5,7 +5,7 @@ import { apiUrl, fetchApi } from "./dataSource";
 import { apiPesanan, bacaSesi } from "./RuangPesanan";
 import { tetapkanSesi } from "./ChatPesanan";
 import {
-  huraiWhatsApp, rekodPadaTarikh, janaMesej, namaRingkas, hariIniISO,
+  huraiWhatsApp, rekodPadaTarikh, sumberSenarai, janaMesej, namaRingkas, hariIniISO,
   type BarisHurai, type DataKeberadaan, type RekodWA, type JenisKeberadaan, type GuruRingkas,
 } from "./keberadaanWA";
 
@@ -59,7 +59,7 @@ export const KeberadaanWhatsApp = ({ guru, data, onBerubah, tiadaBorang = [], te
   const [ralatLogin, setRalatLogin] = useState("");
   const [sibuk, setSibuk] = useState(false);
 
-  const [import_, setImport] = useState<null | { langkah: 1 | 2; teks: string; tarikh: string; baris: BarisHurai[] }>(null);
+  const [import_, setImport] = useState<null | { langkah: 1 | 2; teks: string; tarikh: string; tarikhMesej?: string; baris: BarisHurai[] }>(null);
   const [ocr, setOcr] = useState<string>(""); // status OCR
   const [ralat, setRalat] = useState("");
   const [disalin, setDisalin] = useState(false);
@@ -67,6 +67,7 @@ export const KeberadaanWhatsApp = ({ guru, data, onBerubah, tiadaBorang = [], te
   const [bukaSenarai, setBukaSenarai] = useState(false);
 
   const rekodHari = useMemo(() => rekodPadaTarikh(data, tarikh), [data, tarikh]);
+  const dariTarikh = sumberSenarai(data, tarikh);
   const snapshot = data?.hari[tarikh];
 
   // ---------- kebenaran ----------
@@ -110,7 +111,7 @@ export const KeberadaanWhatsApp = ({ guru, data, onBerubah, tiadaBorang = [], te
     const h = huraiWhatsApp(import_.teks, guru, data?.alias || {}, import_.tarikh);
     if (!h.rekod.length) { setRalat("Tiada senarai bernombor dijumpai. Pastikan anda menyalin mesej senarai keberadaan."); return; }
     setRalat("");
-    setImport({ ...import_, langkah: 2, tarikh: h.tarikh, baris: h.rekod });
+    setImport({ ...import_, langkah: 2, tarikh: h.tarikh, tarikhMesej: h.tarikhMesej, baris: h.rekod });
   };
   const ubahBaris = (i: number, p: Partial<BarisHurai>) => setImport((s) => s && ({ ...s, baris: s.baris.map((b, j) => (j === i ? { ...b, ...p } : b)) }));
   const buangBaris = (i: number) => setImport((s) => s && ({ ...s, baris: s.baris.filter((_, j) => j !== i) }));
@@ -234,6 +235,11 @@ export const KeberadaanWhatsApp = ({ guru, data, onBerubah, tiadaBorang = [], te
       ) : (
         <p className="text-xs text-slate-400 italic">Tiada rekod WhatsApp untuk {fmt(tarikh)}.</p>
       )}
+      {dariTarikh && dariTarikh !== tarikh && (
+        <p className="text-[11px] text-amber-700 -mt-2">
+          Belum ada senarai untuk {fmt(tarikh)}. Dipaparkan rekod berjulat dari senarai <button onClick={() => setTarikh(dariTarikh)} className="underline font-bold">{fmt(dariTarikh)}</button>.
+        </p>
+      )}
       {(auth || snapshot) && (
         <div className="flex flex-wrap gap-3 text-[11px] font-semibold">
           {snapshot && <button onClick={padamHari} className="text-slate-400 hover:text-red-600 inline-flex items-center gap-1"><Trash2 size={12} /> Padam senarai {fmt(tarikh)}</button>}
@@ -294,6 +300,20 @@ export const KeberadaanWhatsApp = ({ guru, data, onBerubah, tiadaBorang = [], te
               </div>
             ) : (
               <>
+                {import_.tarikh !== hariIniISO() && (
+                  <div className="px-5 py-2.5 bg-amber-50 border-b border-amber-200 text-xs text-amber-900 flex flex-wrap items-center gap-2">
+                    <AlertTriangle size={14} className="shrink-0" />
+                    <span className="flex-1 min-w-[200px]">
+                      {import_.tarikhMesej ? <>Tarikh dalam mesej ialah <b>{fmt(import_.tarikh)}</b>, bukan hari ini.</> : <>Senarai akan disimpan bagi <b>{fmt(import_.tarikh)}</b>, bukan hari ini.</>}
+                      {" "}Rekod keluar & lewat hanya dikira pada tarikh itu.
+                    </span>
+                    <button onClick={() => {
+                      const hi = hariIniISO(), lama = import_.tarikh;
+                      // rekod sehari yang ikut tarikh mesej dipindahkan ke hari ini; rekod berjulat dikekalkan
+                      setImport({ ...import_, tarikh: hi, baris: import_.baris.map((b) => (b.tarikhMula === lama && b.tarikhTamat === lama ? { ...b, tarikhMula: hi, tarikhTamat: hi } : b)) });
+                    }} className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold">Guna tarikh hari ini</button>
+                  </div>
+                )}
                 <div className="px-5 py-3 flex flex-wrap items-center gap-3 border-b border-slate-100 bg-slate-50/60 text-xs">
                   <label className="font-bold text-slate-600 inline-flex items-center gap-1.5">Senarai bagi
                     <input type="date" value={import_.tarikh} onChange={(e) => setImport({ ...import_, tarikh: e.target.value })} className="px-2 py-1 bg-white border border-slate-200 rounded-lg" />

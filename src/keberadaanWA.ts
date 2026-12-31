@@ -157,14 +157,16 @@ const bahagianDari = (baris: string): { jenis?: JenisKeberadaan; kategori?: "GUR
 };
 
 export const huraiWhatsApp = (teksMentah: string, guru: GuruRingkas[], alias: Record<string, string> = {}, tarikhLalai = hariIniISO()) => {
-  let teks = teksMentah.replace(/\r/g, "").replace(/\u200e|\u200f|\u202a|\u202c/g, "");
+  // buang aksara tersembunyi yang disisipkan WhatsApp (cth. U+2060 di depan nama dalam senarai)
+  let teks = teksMentah.replace(/\r/g, "").replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g, "");
   // Salinan beberapa mesej: "[7:13 AM, 17/11/2026] Nama: ..." -> ambil mesej TERAKHIR yang ada senarai bernombor
   const kepala = /^\[?\d{1,2}[:.]\d{2}(?:\s?[AP]M)?,\s*\d{1,2}\/\d{1,2}\/\d{2,4}\]?\s*(?:-\s*)?[^:\n]{1,60}:\s?/gim;
   if (kepala.test(teks)) {
     const ketul = teks.split(kepala).filter((k) => /^\s*\d+[.)]/m.test(k));
     if (ketul.length) teks = ketul[ketul.length - 1];
   }
-  const tarikh = cariTarikhMesej(teks) || tarikhLalai;
+  const tarikhMesej = cariTarikhMesej(teks);
+  const tarikh = tarikhMesej || tarikhLalai;
 
   const baris = teks.split("\n");
   let jenis: JenisKeberadaan = "Tiada";
@@ -223,11 +225,14 @@ export const huraiWhatsApp = (teksMentah: string, guru: GuruRingkas[], alias: Re
       masa: ms.masa,
     };
   });
-  return { tarikh, rekod: hasil };
+  return { tarikh, tarikhMesej, rekod: hasil };
 };
 
 // ---------- rekod yang berkuat kuasa pada satu tarikh ----------
 export type DataKeberadaan = { hari: Record<string, { rekod: RekodWA[]; oleh: string; masa: string }>; alias: Record<string, string>; penyelaras: string[] };
+/** Tarikh senarai yang digunakan untuk paparan sesuatu hari (senarai hari itu, atau senarai terkini sebelumnya) */
+export const sumberSenarai = (d: DataKeberadaan | null, tarikh: string): string | null =>
+  !d ? null : d.hari[tarikh] ? tarikh : Object.keys(d.hari).filter((k) => k < tarikh).sort().pop() || null;
 export const rekodPadaTarikh = (d: DataKeberadaan | null, tarikh: string): RekodWA[] => {
   if (!d) return [];
   if (d.hari[tarikh]) return d.hari[tarikh].rekod.filter((r) => r.tarikhMula <= tarikh && r.tarikhTamat >= tarikh);
