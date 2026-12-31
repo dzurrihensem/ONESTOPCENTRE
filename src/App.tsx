@@ -8,6 +8,8 @@ import { AplikasiCarousel } from "./AplikasiCarousel";
 import { TakwimBento } from "./TakwimBento";
 import { RuangPesanan } from "./RuangPesanan";
 import { PesananTerkini, ChatTerapung } from "./ChatPesanan";
+import { KeberadaanWhatsApp, ambilKeberadaanWA, keTiadaHadir } from "./KeberadaanWhatsApp";
+import { rekodPadaTarikh, type DataKeberadaan } from "./keberadaanWA";
 import { UrusIkonAplikasi } from "./UrusIkonAplikasi";
 import { ambilIkon, ikonSimpanan, type PetaIkon } from "./ikonAplikasi";
 import { TakwimImport } from "./TakwimImport";
@@ -192,6 +194,7 @@ type AbsentDetail = {
   reason: string;
   duration: string;
   bidang?: string;
+  sumber?: string;
 };
 type Attendance = {
   present: number;
@@ -211,6 +214,7 @@ type PanitiaFile = {
 type Teacher = {
   name: string;
   bidang: string;
+  jawatan?: string;
   email?: string;
   phone?: string;
   grade?: string;
@@ -2888,7 +2892,20 @@ const SenaraiMurid = ({ students, isLoading, error, onTransfer, sumberLabel }: {
 };
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState("dashboard");
+  const [activeTab, setActiveTab] = useState(() => {
+    try { return new URLSearchParams(window.location.search).get("text") ? "keberadaan" : "dashboard"; } catch { return "dashboard"; }
+  });
+  // teks yang dikongsi ke S1STEN melalui menu Kongsi (Android) -> terus ke import WhatsApp
+  const [teksKongsi] = useState(() => {
+    try {
+      const q = new URLSearchParams(window.location.search);
+      const t = [q.get("title"), q.get("text"), q.get("url")].filter(Boolean).join("\n");
+      if (t) window.history.replaceState(null, "", window.location.pathname);
+      return t;
+    } catch { return ""; }
+  });
+  const [dataWA, setDataWA] = useState<DataKeberadaan | null>(null);
+  const [tiadaBorang, setTiadaBorang] = useState<AbsentDetail[]>([]);
   const [takwimEvents, setTakwimEvents] = useState<TakwimEvent[]>([]);
 
   const [takwimSumber, setTakwimSumber] = useState<SumberTakwim | undefined>(undefined);
@@ -3271,15 +3288,7 @@ export default function App() {
             }
           });
 
-          setAttendance((prev) => {
-            const newPresent = prev.total - absentList.length;
-            return {
-              ...prev,
-              absent: absentList.length,
-              present: newPresent >= 0 ? newPresent : 0,
-              absentDetails: absentList,
-            };
-          });
+          setTiadaBorang(absentList);
         },
       });
     } catch (error) {
@@ -3366,6 +3375,29 @@ export default function App() {
     try { await hantarPautan(`/api/user-links/${encodeURIComponent(id)}`, { method: "DELETE" }); }
     catch (e: any) { alert(e.message); }
   };
+
+  // gabungkan keberadaan dari Borang (Google Sheet) + WhatsApp untuk hari ini
+  useEffect(() => {
+    const hariIni = (() => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); })();
+    const ada = new Set(tiadaBorang.map((t) => t.name.trim().toUpperCase()));
+    const dariWA = rekodPadaTarikh(dataWA, hariIni)
+      .filter((r) => !ada.has((r.nama || r.namaAsal).trim().toUpperCase()))
+      .map((r) => keTiadaHadir(r, teachersList.find((t) => t.name === r.nama)?.bidang || ""));
+    // seorang guru mungkin ada beberapa rekod (cth. keluar & lewat) - kira sekali sahaja
+    const senarai = [...tiadaBorang, ...dariWA];
+    const unik = new Set(senarai.map((t) => t.name.trim().toUpperCase())).size;
+    setAttendance((prev) => {
+      const hadir = prev.total - unik;
+      return { ...prev, absent: unik, present: hadir >= 0 ? hadir : 0, absentDetails: senarai };
+    });
+  }, [tiadaBorang, dataWA, teachersList]);
+
+  useEffect(() => {
+    const muatWA = () => ambilKeberadaanWA().then((d) => d && setDataWA(d));
+    muatWA();
+    const t = setInterval(() => document.visibilityState === "visible" && muatWA(), 120000);
+    return () => clearInterval(t);
+  }, []);
 
   useEffect(() => {
     fetchLinksFromSheet();
@@ -3622,7 +3654,10 @@ export default function App() {
                  <PengurusanPanitia files={files} setFiles={setFiles} />
                )}
                {activeTab === "keberadaan" && (
-                 <KeberadaanForm teachers={teachersList} attendance={attendance} />
+                 <div className="space-y-6">
+                   <KeberadaanWhatsApp guru={teachersList} data={dataWA} onBerubah={setDataWA} tiadaBorang={tiadaBorang} teksKongsi={teksKongsi} />
+                   <KeberadaanForm teachers={teachersList} attendance={attendance} />
+                 </div>
                )}
                {activeTab === "admin" && (
                  <AdminPanel

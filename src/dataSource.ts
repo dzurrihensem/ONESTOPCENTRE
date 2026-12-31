@@ -329,9 +329,11 @@ export const keGuru = (j: Jadual) => {
     phone: cariLajur(h, ["no hp", "no. hp", "telefon", "no telefon", "phone"], ["telefon", "nohp"]),
     grade: cariLajur(h, ["gred", "grade"], ["gred"]),
     image: cariLajur(h, ["gambar", "foto", "image"], ["gambar", "foto"]),
+    jawatan: cariLajur(h, ["jawatan"], ["jawatan"]),
   };
   return j.rows
     .map((r) => ({
+      jawatan: (c.jawatan && r[c.jawatan]) || "",
       name: (c.nama && r[c.nama]) || "",
       bidang: (c.bidang && r[c.bidang]) || "Tiada Maklumat",
       email: (c.email && r[c.email]) || "",
