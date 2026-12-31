@@ -1,6 +1,6 @@
 // Keberadaan dari group WhatsApp: tampal / kongsi / screenshot -> semak -> simpan; dan jana mesej untuk group.
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { MessageCircle, ClipboardPaste, Copy, Check, X, Loader2, LogIn, ImageUp, Trash2, AlertTriangle, CheckCircle2, Users, Plus, CalendarDays } from "lucide-react";
+import { MessageCircle, ClipboardPaste, Copy, Check, X, Loader2, LogIn, ImageUp, Trash2, AlertTriangle, CheckCircle2, Users, Plus, CalendarDays, ChevronDown } from "lucide-react";
 import { apiUrl, fetchApi } from "./dataSource";
 import { apiPesanan, bacaSesi } from "./RuangPesanan";
 import { tetapkanSesi } from "./ChatPesanan";
@@ -64,6 +64,7 @@ export const KeberadaanWhatsApp = ({ guru, data, onBerubah, tiadaBorang = [], te
   const [ralat, setRalat] = useState("");
   const [disalin, setDisalin] = useState(false);
   const [urusPenyelaras, setUrusPenyelaras] = useState(false);
+  const [bukaSenarai, setBukaSenarai] = useState(false);
 
   const rekodHari = useMemo(() => rekodPadaTarikh(data, tarikh), [data, tarikh]);
   const snapshot = data?.hari[tarikh];
@@ -180,42 +181,55 @@ export const KeberadaanWhatsApp = ({ guru, data, onBerubah, tiadaBorang = [], te
       {/* kepala */}
       <div className="flex flex-wrap items-center gap-2">
         <span className="p-2 rounded-xl bg-green-100 text-green-700"><MessageCircle size={18} /></span>
-        <div className="mr-auto min-w-0">
+        <div className="mr-auto min-w-0 basis-[calc(100%-3rem)] sm:basis-auto">
           <h3 className="font-bold text-gray-800 leading-tight">Keberadaan dari WhatsApp</h3>
           <p className="text-[11px] text-slate-500 truncate">
             {snapshot ? `Dikemas kini oleh ${snapshot.oleh}, ${new Date(snapshot.masa).toLocaleTimeString("ms-MY", { hour: "2-digit", minute: "2-digit" })}` : "Tampal senarai dari group Keberadaan Guru"}
           </p>
         </div>
-        <label className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white rounded-xl border border-slate-200 text-xs font-semibold text-slate-600">
-          <CalendarDays size={14} />
-          <input type="date" value={tarikh} onChange={(e) => e.target.value && setTarikh(e.target.value)} className="bg-transparent outline-none" />
+        <label className="inline-flex items-center gap-1 px-2 py-1.5 bg-white rounded-xl border border-slate-200 text-xs font-semibold text-slate-600">
+          <CalendarDays size={14} className="shrink-0" />
+          <input type="date" value={tarikh} onChange={(e) => e.target.value && setTarikh(e.target.value)} className="bg-transparent outline-none w-[112px]" />
         </label>
         <button onClick={salinMesej} className="inline-flex items-center gap-1.5 px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-700 hover:border-green-400" title="Jana mesej dalam format group">
-          {disalin ? <><Check size={14} className="text-green-600" /> Disalin</> : <><Copy size={14} /> Salin untuk WhatsApp</>}
+          {disalin ? <><Check size={14} className="text-green-600" /> Disalin</> : <><Copy size={14} /> Salin<span className="hidden sm:inline"> untuk WhatsApp</span></>}
         </button>
         <button onClick={() => bukaImport()} disabled={sibuk} className="inline-flex items-center gap-1.5 px-3 py-2 bg-green-600 hover:bg-green-700 text-white rounded-xl text-xs font-bold shadow-sm disabled:opacity-50">
-          {sibuk && !import_ ? <Loader2 size={14} className="animate-spin" /> : <ClipboardPaste size={14} />} Tampal dari WhatsApp
+          {sibuk && !import_ ? <Loader2 size={14} className="animate-spin" /> : <ClipboardPaste size={14} />} Tampal<span className="hidden sm:inline"> dari WhatsApp</span>
         </button>
       </div>
       {ralat && !import_ && <p className="text-xs font-semibold text-red-600">{ralat}</p>}
 
-      {/* ringkasan hari dipilih */}
+      {/* ringkasan hari dipilih: satu baris; tekan untuk lihat senarai */}
       {rekodHari.length ? (
-        <div className="grid gap-3 md:grid-cols-3">
-          {kumpulan.map(({ j, r }) => (
-            <div key={j} className="rounded-2xl bg-white/70 border border-slate-100 p-3">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-2 flex items-center">{LABEL[j]}<span className="ml-auto text-slate-800">{r.length}</span></p>
-              <div className="space-y-1.5">
-                {r.map((x, i) => (
-                  <div key={i} className="text-xs leading-snug">
-                    <span className="font-bold text-slate-800" title={x.nama || "Tiada dalam eRPH"}>{x.namaAsal || namaRingkas(x.nama)}</span>
-                    <span className="text-slate-500"> · {[x.sebab, x.tarikhMula !== x.tarikhTamat ? `${fmt(x.tarikhMula).slice(0, 5)}–${fmt(x.tarikhTamat).slice(0, 5)}` : "", x.masa].filter(Boolean).join(" · ")}</span>
-                  </div>
-                ))}
-                {!r.length && <p className="text-[11px] text-slate-400 italic">Tiada</p>}
-              </div>
+        <div className="rounded-2xl bg-white/70 border border-slate-100 overflow-hidden">
+          <button onClick={() => setBukaSenarai(!bukaSenarai)} className="w-full flex items-center gap-2 px-3 py-2.5 text-left hover:bg-white">
+            <span className="flex flex-wrap gap-1.5 flex-1 min-w-0">
+              {kumpulan.map(({ j, r }) => (
+                <span key={j} className={`px-2 py-0.5 rounded-full border text-[11px] font-bold ${r.length ? WARNA[j] : "bg-slate-50 text-slate-400 border-slate-100"}`}>
+                  {LABEL[j]} {r.length}
+                </span>
+              ))}
+            </span>
+            <span className="shrink-0 text-[11px] font-bold text-slate-500 inline-flex items-center gap-1">
+              {bukaSenarai ? "Tutup" : "Lihat"} <ChevronDown size={14} className={`transition-transform ${bukaSenarai ? "rotate-180" : ""}`} />
+            </span>
+          </button>
+          {bukaSenarai && (
+            <div className="border-t border-slate-100 max-h-[320px] overflow-y-auto custom-scrollbar divide-y divide-slate-50">
+              {kumpulan.filter(({ r }) => r.length).map(({ j, r }) => (
+                <div key={j}>
+                  <p className="px-3 pt-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 sticky top-0 bg-white/95">{LABEL[j]}</p>
+                  {r.map((x, i) => (
+                    <div key={i} className="px-3 py-1.5 flex items-baseline gap-2 text-xs">
+                      <span className="font-bold text-slate-800 shrink-0" title={x.nama || "Tiada dalam eRPH"}>{x.namaAsal || namaRingkas(x.nama)}</span>
+                      <span className="text-slate-500 truncate">{[x.sebab, x.tarikhMula !== x.tarikhTamat ? `${fmt(x.tarikhMula).slice(0, 5)}–${fmt(x.tarikhTamat).slice(0, 5)}` : "", x.masa].filter(Boolean).join(" · ")}</span>
+                    </div>
+                  ))}
+                </div>
+              ))}
             </div>
-          ))}
+          )}
         </div>
       ) : (
         <p className="text-xs text-slate-400 italic">Tiada rekod WhatsApp untuk {fmt(tarikh)}.</p>

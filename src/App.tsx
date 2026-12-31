@@ -511,6 +511,7 @@ const IframeViewer = ({
   );
 };
 
+const jenisKehadiran = (reason: string) => (/^keluar/i.test(reason) ? "Keluar" : /^lewat/i.test(reason) ? "Lewat" : "Tiada");
 const AttendanceDetailsModal = ({
   attendance,
   onClose,
@@ -518,177 +519,59 @@ const AttendanceDetailsModal = ({
   attendance: Attendance;
   onClose: () => void;
 }) => {
-  const [searchTerm, setSearchTerm] = useState("");
-  const [filterType, setFilterType] = useState("semua");
-
-  const filteredDetails = attendance.absentDetails.filter((detail) => {
-    const matchesSearch = detail.name
-      .toLowerCase()
-      .includes(searchTerm.toLowerCase());
-    const matchesFilter =
-      filterType === "semua" ||
-      (filterType === "cuti" &&
-        (detail.reason.includes("CUTI") || detail.reason.includes("MC"))) ||
-      (filterType === "program" && detail.reason.includes("PROGRAM")) ||
-      (filterType === "keluar" && detail.reason.includes("Keluar")) ||
-      (filterType === "lewat" && detail.reason.includes("Lewat"));
-    return matchesSearch && matchesFilter;
-  });
-
-  const getIcon = (reason: string) => {
-    if (reason.includes("CUTI") || reason.includes("MC"))
-      return <UserX size={18} className="text-red-500" />;
-    if (reason.includes("PROGRAM"))
-      return <MapPin size={18} className="text-purple-500" />;
-    if (reason.includes("Keluar"))
-      return <Clock size={18} className="text-amber-500" />;
-    if (reason.includes("Lewat"))
-      return <Clock size={18} className="text-blue-500" />;
-    return <UserX size={18} className="text-gray-500" />;
-  };
-
+  const [cari, setCari] = useState("");
+  const q = cari.trim().toLowerCase();
+  const senarai = attendance.absentDetails.filter((d) => !q || `${d.name} ${d.reason}`.toLowerCase().includes(q));
+  const KUMP = [
+    { j: "Tiada", label: "Tidak hadir (MC / CRK / Program)", warna: "text-red-600 bg-red-50", Ikon: UserX },
+    { j: "Keluar", label: "Mohon keluar", warna: "text-amber-700 bg-amber-50", Ikon: Clock },
+    { j: "Lewat", label: "Lewat", warna: "text-sky-700 bg-sky-50", Ikon: Clock },
+  ] as const;
+  const peratus = attendance.total ? Math.round((attendance.present / attendance.total) * 100) : 0;
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm"
-      onClick={onClose}
-    >
-      <motion.div
-        initial={{ scale: 0.9, y: 20 }}
-        animate={{ scale: 1, y: 0 }}
-        exit={{ scale: 0.9, y: 20 }}
-        className="neu-glass-panel w-full max-w-4xl max-h-[90vh] overflow-hidden flex flex-col"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="p-6 border-b border-white/20 flex justify-between items-center">
-          <div className="flex items-center gap-3">
-            <div className="p-2 neu-icon-wrapper rounded-xl text-teal-500">
-              <CalendarCheck size={24} />
+    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+      className="fixed inset-0 z-[150] flex items-end sm:items-center justify-center sm:p-4 bg-black/40 backdrop-blur-sm" onClick={onClose}>
+      <motion.div initial={{ y: 30 }} animate={{ y: 0 }} exit={{ y: 30 }}
+        className="bg-white w-full sm:max-w-lg max-h-[88vh] rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col" onClick={(e) => e.stopPropagation()}>
+        <div className="px-5 pt-4 pb-3 border-b border-slate-100">
+          <div className="flex items-center gap-2">
+            <span className="p-2 rounded-xl bg-red-50 text-red-600"><UserX size={18} /></span>
+            <div className="flex-1 min-w-0">
+              <p className="font-black text-slate-800 leading-tight">Keberadaan Guru Hari Ini</p>
+              <p className="text-[11px] text-slate-500">{formatDate(attendance.date)} · Hadir {attendance.present}/{attendance.total} ({peratus}%)</p>
             </div>
-            <div>
-              <h2 className="text-xl font-bold text-gray-800">
-                Perincian Keberadaan Guru
-              </h2>
-              <p className="text-xs font-medium text-gray-500">
-                Tarikh: {formatDate(attendance.date)}
-              </p>
-            </div>
+            <button onClick={onClose} className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"><X size={18} /></button>
           </div>
-          <button onClick={onClose} className="p-2 neu-button text-gray-500">
-            <X size={20} />
-          </button>
+          {attendance.absentDetails.length > 5 && (
+            <div className="relative mt-3">
+              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input value={cari} onChange={(e) => setCari(e.target.value)} placeholder="Cari nama..." className="w-full pl-8 pr-3 py-2 bg-slate-100 rounded-xl text-sm outline-none focus:ring-2 focus:ring-red-200" />
+            </div>
+          )}
         </div>
-
-        <div className="p-6 space-y-6 flex-1 overflow-y-auto custom-scrollbar">
-          {/* Stats Summary In Modal */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-            <div className="p-4 neu-inset rounded-2xl text-center">
-              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1">
-                Jumlah
-              </p>
-              <p className="text-2xl font-light text-gray-800">
-                {attendance.total}
-              </p>
-            </div>
-            <div className="p-4 neu-inset rounded-2xl text-center">
-              <p className="text-[10px] font-bold text-green-400 uppercase tracking-widest mb-1">
-                Hadir
-              </p>
-              <p className="text-2xl font-light text-green-600">
-                {attendance.present}
-              </p>
-            </div>
-            <div className="p-4 neu-inset rounded-2xl text-center">
-              <p className="text-[10px] font-bold text-red-400 uppercase tracking-widest mb-1">
-                Tiada
-              </p>
-              <p className="text-2xl font-light text-red-600">
-                {attendance.absent}
-              </p>
-            </div>
-            <div className="p-4 neu-inset rounded-2xl text-center">
-              <p className="text-[10px] font-bold text-indigo-400 uppercase tracking-widest mb-1">
-                Peratus
-              </p>
-              <p className="text-2xl font-light text-indigo-600">
-                {Math.round((attendance.present / attendance.total) * 100)}%
-              </p>
-            </div>
-          </div>
-
-          {/* Filters */}
-          <div className="flex flex-col sm:flex-row gap-4">
-            <div className="relative flex-1">
-              <Search
-                className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"
-                size={18}
-              />
-              <input
-                type="text"
-                placeholder="Cari nama guru..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full pl-12 pr-4 py-3 neu-input text-sm font-medium"
-              />
-            </div>
-            <div className="flex gap-2 overflow-x-auto pb-2 sm:pb-0 no-scrollbar">
-              {["semua", "cuti", "program", "keluar", "lewat"].map((type) => (
-                <button
-                  key={type}
-                  onClick={() => setFilterType(type)}
-                  className={`px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition-all ${
-                    filterType === type
-                      ? "neu-inset text-indigo-600"
-                      : "neu-button text-gray-500"
-                  }`}
-                >
-                  {type}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Detailed List */}
-          <div className="space-y-3">
-            {filteredDetails.map((detail, idx) => (
-              <motion.div
-                key={idx}
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="p-4 neu-glass flex items-center gap-4 group hover:bg-white/40 transition-colors"
-              >
-                <div className="p-3 neu-icon-wrapper rounded-xl">
-                  {getIcon(detail.reason)}
-                </div>
-                <div className="flex-1">
-                  <h4 className="font-bold text-gray-800">{detail.name}</h4>
-                  <div className="flex flex-wrap gap-2 mt-1">
-                    <p className="text-xs font-medium text-gray-500">
-                      {detail.reason}
-                    </p>
-                    {detail.bidang && (
-                      <span className="text-[10px] font-bold text-purple-500 bg-purple-50 px-2 py-0.5 rounded-full border border-purple-100">
-                        {detail.bidang}
-                      </span>
-                    )}
+        <div className="overflow-y-auto custom-scrollbar flex-1 pb-[max(12px,env(safe-area-inset-bottom))]">
+          {KUMP.map(({ j, label, warna, Ikon }) => {
+            const r = senarai.filter((d) => jenisKehadiran(d.reason) === j);
+            if (!r.length) return null;
+            return (
+              <div key={j}>
+                <p className="px-5 pt-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center sticky top-0 bg-white">{label}<span className="ml-auto text-slate-700">{r.length}</span></p>
+                {r.map((d, i) => (
+                  <div key={i} className="px-5 py-2 flex items-start gap-3 border-b border-slate-50">
+                    <span className={`mt-0.5 p-1.5 rounded-lg shrink-0 ${warna}`}><Ikon size={13} /></span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[13px] font-bold text-slate-800 leading-snug">{d.name}</p>
+                      <p className="text-[11px] text-slate-500 leading-snug">{d.reason.replace(/^(keluar|lewat):\s*/i, "")}{d.duration && d.duration !== "Hari ini" ? ` · ${d.duration}` : ""}</p>
+                    </div>
+                    {d.sumber && <span className="shrink-0 text-[9px] font-bold text-green-700 bg-green-50 rounded-full px-1.5 py-0.5">WA</span>}
                   </div>
-                </div>
-                <div className="text-right">
-                  <span className="text-[10px] font-bold text-indigo-500 bg-indigo-50 px-2 py-1 rounded-full">
-                    {detail.duration}
-                  </span>
-                </div>
-              </motion.div>
-            ))}
-
-            {filteredDetails.length === 0 && (
-              <div className="p-12 text-center text-gray-400 font-medium">
-                Tiada rekod dijumpai untuk kriteria ini.
+                ))}
               </div>
-            )}
-          </div>
+            );
+          })}
+          {!senarai.length && (
+            <p className="px-5 py-10 text-center text-sm text-slate-400">{attendance.absentDetails.length ? "Tiada nama sepadan." : "Semua guru hadir hari ini."}</p>
+          )}
         </div>
       </motion.div>
     </motion.div>
@@ -3385,7 +3268,8 @@ export default function App() {
       .map((r) => keTiadaHadir(r, teachersList.find((t) => t.name === r.nama)?.bidang || ""));
     // seorang guru mungkin ada beberapa rekod (cth. keluar & lewat) - kira sekali sahaja
     const senarai = [...tiadaBorang, ...dariWA];
-    const unik = new Set(senarai.map((t) => t.name.trim().toUpperCase())).size;
+    // TIADA = guru yang tidak berada di sekolah (MC / CRK / program). Lewat & keluar sebentar masih dikira hadir.
+    const unik = new Set(senarai.filter((t) => jenisKehadiran(t.reason) === "Tiada").map((t) => t.name.trim().toUpperCase())).size;
     setAttendance((prev) => {
       const hadir = prev.total - unik;
       return { ...prev, absent: unik, present: hadir >= 0 ? hadir : 0, absentDetails: senarai };
