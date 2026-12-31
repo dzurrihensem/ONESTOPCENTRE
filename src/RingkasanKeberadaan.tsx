@@ -1,7 +1,8 @@
 // Ringkasan keberadaan guru untuk pentadbir (tab Admin):
 // bilangan HARI bagi setiap guru — Tiada di sekolah (kursus/program), CRK, MC, keluar pejabat, lewat — dalam satu tempoh.
 import React, { useMemo, useState } from "react";
-import { ClipboardList, Download, Search, ChevronDown } from "lucide-react";
+import { ClipboardList, Download, Search, ChevronDown, Table2, BarChart3 } from "lucide-react";
+import { AnalisisKeberadaan } from "./AnalisisKeberadaan";
 import { rekodPadaTarikh, hariIniISO, type DataKeberadaan, type RekodWA } from "./keberadaanWA";
 
 type Kat = "Kursus" | "CRK" | "MC" | "Keluar" | "Lewat";
@@ -27,8 +28,9 @@ const fmt = (s: string) => { const [y, m, d] = s.split("-"); return `${d}/${m}/$
 
 type Baris = { nama: string; papar: string; kira: Record<Kat, number>; butiran: { t: string; k: Kat; sebab: string; masa: string }[] };
 
-export const RingkasanKeberadaan = ({ data }: { data: DataKeberadaan | null }) => {
+export const RingkasanKeberadaan = ({ data, jumlahGuru = 0, hariCuti = [] }: { data: DataKeberadaan | null; jumlahGuru?: number; hariCuti?: string[] }) => {
   const hi = hariIniISO();
+  const [mod, setMod] = useState<"jadual" | "analisis">("jadual");
   const [tempoh, setTempoh] = useState<"bulan" | "lepas" | "tahun" | "julat">("bulan");
   const [dari, setDari] = useState(`${hi.slice(0, 7)}-01`);
   const [hingga, setHingga] = useState(hi);
@@ -48,8 +50,9 @@ export const RingkasanKeberadaan = ({ data }: { data: DataKeberadaan | null }) =
   const { baris, hariSekolah } = useMemo(() => {
     const peta = new Map<string, Baris>();
     let hariSekolah = 0;
+    const cuti = new Set(hariCuti);
     for (let t = mula, i = 0; t <= tamat && i < 400; t = tambah(t, 1), i++) {
-      if (hujungMinggu(t)) continue;
+      if (hujungMinggu(t) || cuti.has(t)) continue; // hujung minggu & cuti dalam takwim
       hariSekolah++;
       const dikira = new Set<string>();
       for (const r of rekodPadaTarikh(data, t)) {
@@ -67,7 +70,7 @@ export const RingkasanKeberadaan = ({ data }: { data: DataKeberadaan | null }) =
     }
     const jumlah = (b: Baris) => b.kira.Kursus + b.kira.CRK + b.kira.MC;
     return { baris: [...peta.values()].sort((a, b) => jumlah(b) - jumlah(a) || b.kira.Keluar + b.kira.Lewat - (a.kira.Keluar + a.kira.Lewat) || a.papar.localeCompare(b.papar)), hariSekolah };
-  }, [data, mula, tamat]);
+  }, [data, mula, tamat, hariCuti]);
 
   const q = cari.trim().toLowerCase();
   const dipapar = baris.filter((b) => !q || b.papar.toLowerCase().includes(q));
@@ -89,13 +92,19 @@ export const RingkasanKeberadaan = ({ data }: { data: DataKeberadaan | null }) =
       <div className="flex flex-wrap items-center gap-2">
         <span className="p-2 rounded-xl bg-indigo-50 text-indigo-600"><ClipboardList size={18} /></span>
         <div className="mr-auto min-w-0">
-          <h3 className="font-bold text-gray-800 leading-tight">Ringkasan Keberadaan Guru</h3>
-          <p className="text-[11px] text-slate-500">Bilangan hari bagi setiap guru · {fmt(mula)} – {fmt(tamat)} · {hariSekolah} hari persekolahan</p>
+          <h3 className="font-bold text-gray-800 leading-tight">{mod === "jadual" ? "Ringkasan Keberadaan Guru" : "Analisis Keberadaan Guru"}</h3>
+          <p className="text-[11px] text-slate-500">{mod === "jadual" ? `Bilangan hari bagi setiap guru · ${fmt(mula)} – ${fmt(tamat)} · ${hariSekolah} hari persekolahan` : "Analisis setahun untuk rujukan pentadbir"}</p>
         </div>
-        <button onClick={muatTurun} disabled={!dipapar.length} className="inline-flex items-center gap-1.5 px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-700 hover:border-indigo-300 disabled:opacity-40">
+        <div className="flex p-0.5 bg-slate-100 rounded-xl text-[11px] font-bold">
+          {([["jadual", "Jadual", Table2], ["analisis", "Analisis tahunan", BarChart3]] as const).map(([k, l, Ikon]) => (
+            <button key={k} onClick={() => setMod(k)} className={`px-2.5 py-1.5 rounded-lg inline-flex items-center gap-1 ${mod === k ? "bg-white text-indigo-700 shadow-sm" : "text-slate-500"}`}><Ikon size={13} /> {l}</button>
+          ))}
+        </div>
+        {mod === "jadual" && <button onClick={muatTurun} disabled={!dipapar.length} className="inline-flex items-center gap-1.5 px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-700 hover:border-indigo-300 disabled:opacity-40">
           <Download size={14} /> CSV / Excel
-        </button>
+        </button>}
       </div>
+      {mod === "analisis" ? <AnalisisKeberadaan data={data} jumlahGuru={jumlahGuru} hariCuti={hariCuti} /> : <>
 
       <div className="flex flex-wrap items-center gap-1.5">
         {([["bulan", "Bulan ini"], ["lepas", "Bulan lepas"], ["tahun", "Tahun ini"], ["julat", "Pilih tarikh"]] as const).map(([k, l]) => (
@@ -173,7 +182,8 @@ export const RingkasanKeberadaan = ({ data }: { data: DataKeberadaan | null }) =
           </table>
         </div>
       </div>
-      <p className="text-[10px] text-slate-400">Dikira daripada senarai keberadaan WhatsApp yang ditampal (hari bekerja Isnin–Jumaat sahaja). Tekan nama guru untuk melihat tarikh dan sebab. Kategori ditentukan daripada sebab: MC, CRK/cuti, selain itu dikira kursus/program.</p>
+      </>}
+      <p className="text-[10px] text-slate-400">Dikira daripada senarai keberadaan WhatsApp yang ditampal (hari bekerja Isnin–Jumaat, tidak termasuk cuti dalam takwim). Tekan nama guru untuk melihat tarikh dan sebab. Kategori ditentukan daripada sebab: MC, CRK/cuti, selain itu dikira kursus/program.</p>
     </div>
   );
 };

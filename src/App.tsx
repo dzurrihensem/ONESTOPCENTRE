@@ -2730,6 +2730,7 @@ export default function App() {
   const [dataWA, setDataWA] = useState<DataKeberadaan | null>(null);
   const [tiadaBorang, setTiadaBorang] = useState<AbsentDetail[]>([]);
   const [takwimEvents, setTakwimEvents] = useState<TakwimEvent[]>([]);
+  const hariCutiTakwim = useMemo(() => takwimEvents.filter((e) => e.type === "Cuti").map((e) => e.date), [takwimEvents]);
 
   const [takwimSumber, setTakwimSumber] = useState<SumberTakwim | undefined>(undefined);
   const [ikonAplikasi, setIkonAplikasi] = useState<PetaIkon>(() => ikonSimpanan());
@@ -3501,7 +3502,7 @@ export default function App() {
                    takwimSumber={takwimSumber}
                    ikonAplikasi={ikonAplikasi}
                    setIkonAplikasi={setIkonAplikasi}
-                   ringkasanKeberadaan={<RingkasanKeberadaan data={dataWA} />}
+                   ringkasanKeberadaan={<RingkasanKeberadaan data={dataWA} jumlahGuru={attendance.total} hariCuti={hariCutiTakwim} />}
                    renderSumberData={(kataLaluan: string) => (
                      <SumberDataPanel
                        kataLaluan={kataLaluan}

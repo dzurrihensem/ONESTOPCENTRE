@@ -22,7 +22,7 @@ const jsonCache = (d: unknown) =>
   new Response(JSON.stringify(d), { headers: { ...CORS, "content-type": "application/json", "cache-control": "no-store", "vercel-cdn-cache-control": "max-age=20" } });
 
 const KUNCI = "keberadaan-wa";
-const SIMPAN_HARI = 120; // simpan snapshot 120 hari terakhir
+const SIMPAN_HARI = 800; // simpan senarai ~2 tahun (untuk analisis tahunan)
 const seragam = (n: string) => String(n || "").trim().toUpperCase().replace(/\s+/g, " ");
 const tarikhSah = (t: unknown) => typeof t === "string" && /^\d{4}-\d{2}-\d{2}$/.test(t);
 const JENIS = new Set(["Tiada", "Keluar", "Lewat"]);

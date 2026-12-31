@@ -294,7 +294,7 @@ var CORS = {
 var json = (d, status = 200) => new Response(JSON.stringify(d), { status, headers: { ...CORS, "content-type": "application/json", "cache-control": "no-store" } });
 var jsonCache = (d) => new Response(JSON.stringify(d), { headers: { ...CORS, "content-type": "application/json", "cache-control": "no-store", "vercel-cdn-cache-control": "max-age=20" } });
 var KUNCI = "keberadaan-wa";
-var SIMPAN_HARI = 120;
+var SIMPAN_HARI = 800;
 var seragam = (n) => String(n || "").trim().toUpperCase().replace(/\s+/g, " ");
 var tarikhSah = (t) => typeof t === "string" && /^\d{4}-\d{2}-\d{2}$/.test(t);
 var JENIS = /* @__PURE__ */ new Set(["Tiada", "Keluar", "Lewat"]);
