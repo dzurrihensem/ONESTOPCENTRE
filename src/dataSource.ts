@@ -12,14 +12,13 @@ export type KonfigSumber = { guru?: Sumber; murid?: Sumber };
 export type Jadual = { headers: string[]; rows: Record<string, string>[]; format: string };
 
 // ---------- API (Netlify Functions) ----------
-// Pelayan data sentiasa di Netlify. Jika S1STEN dibuka dari domain lain (cth. Vercel),
-// panggilan /api/* dihantar terus ke Netlify supaya semua salinan berkongsi data yang sama.
-export const API_NETLIFY = "https://sistendz.netlify.app";
+// Pelayan data S1STEN kini di Vercel (fungsi /api/*) dengan storan Firebase Firestore.
+// Panggilan /api/* dihantar ke pelayan laman itu sendiri. Salinan lama di Netlify juga dihalakan ke Vercel.
+export const API_UTAMA = "https://onestopcentre.vercel.app";
 export const apiUrl = (path: string) => {
   if (!path.startsWith("/api/")) return path;
   const h = typeof location !== "undefined" ? location.hostname : "";
-  const tempatan = h === "localhost" || h === "127.0.0.1" || h.endsWith(".netlify.app") || h.endsWith(".netlify.live");
-  return tempatan ? path : `${API_NETLIFY}${path}`;
+  return h.endsWith(".netlify.app") || h.endsWith(".netlify.live") ? `${API_UTAMA}${path}` : path;
 };
 export const ambilKonfig = async (): Promise<KonfigSumber> => {
   try {
