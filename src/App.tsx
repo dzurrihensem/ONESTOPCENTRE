@@ -9,6 +9,7 @@ import { TakwimBento } from "./TakwimBento";
 import { RuangPesanan } from "./RuangPesanan";
 import { PesananTerkini, ChatTerapung } from "./ChatPesanan";
 import { KeberadaanWhatsApp, ambilKeberadaanWA, keTiadaHadir } from "./KeberadaanWhatsApp";
+import { RingkasanKeberadaan } from "./RingkasanKeberadaan";
 import { rekodPadaTarikh, type DataKeberadaan } from "./keberadaanWA";
 import { UrusIkonAplikasi } from "./UrusIkonAplikasi";
 import { ambilIkon, ikonSimpanan, type PetaIkon } from "./ikonAplikasi";
@@ -1272,6 +1273,72 @@ const Calendar = ({ events }: { events: TakwimEvent[] }) => {
   );
 };
 
+const KeberadaanUtama = ({ attendance, onPerincian }: { attendance: Attendance; onPerincian: () => void }) => {
+  const [tapis, setTapis] = useState<"Semua" | "Tiada" | "Keluar" | "Lewat">("Semua");
+  const senarai = attendance.absentDetails || [];
+  const kira = (j: string) => senarai.filter((d) => jenisKehadiran(d.reason) === j).length;
+  const dipapar = senarai.filter((d) => tapis === "Semua" || jenisKehadiran(d.reason) === tapis);
+  const TITIK: Record<string, string> = { Tiada: "bg-red-500", Keluar: "bg-amber-500", Lewat: "bg-sky-500" };
+  const LENCANA: Record<string, string> = { Tiada: "text-red-600 bg-red-50", Keluar: "text-amber-700 bg-amber-50", Lewat: "text-sky-700 bg-sky-50" };
+  const TILE = [
+    { k: "Semua" as const, label: "Hadir", n: attendance.present, w: "text-emerald-600" },
+    { k: "Tiada" as const, label: "Tiada", n: kira("Tiada"), w: "text-red-600" },
+    { k: "Keluar" as const, label: "Keluar", n: kira("Keluar"), w: "text-amber-600" },
+    { k: "Lewat" as const, label: "Lewat", n: kira("Lewat"), w: "text-sky-600" },
+  ];
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center gap-2 sm:gap-3">
+        <span className="p-2 neu-icon-wrapper rounded-xl text-teal-500 shrink-0"><CalendarCheck size={18} /></span>
+        <h2 className="flex-1 min-w-0 text-lg sm:text-2xl font-bold text-slate-800 leading-tight">
+          Keberadaan Guru
+          <span className="block sm:inline sm:ml-2 text-slate-400 font-semibold text-xs sm:text-lg">{formatDate(attendance.date)}</span>
+        </h2>
+        <button onClick={onPerincian} className="shrink-0 text-[11px] sm:text-xs font-bold text-indigo-600 hover:underline inline-flex items-center gap-0.5">
+          Perincian <ChevronRight size={14} />
+        </button>
+      </div>
+      <div className="neu-glass p-3 sm:p-4 space-y-3">
+        <div className="grid grid-cols-4 gap-1.5 sm:gap-3">
+          {TILE.map((t) => {
+            const aktif = tapis === t.k && t.k !== "Semua";
+            return (
+              <button key={t.k} onClick={() => setTapis(aktif || t.k === "Semua" ? "Semua" : t.k)}
+                className={`rounded-xl sm:rounded-2xl border py-2 sm:py-3 text-center transition ${aktif ? "bg-slate-800 border-slate-800" : "bg-white/80 border-slate-100 hover:border-slate-300"}`}>
+                <span className={`block text-lg sm:text-2xl font-black leading-tight ${aktif ? "text-white" : t.w}`}>{t.n}</span>
+                <span className={`block text-[9px] sm:text-[11px] font-bold uppercase tracking-wide ${aktif ? "text-slate-300" : "text-slate-400"}`}>{t.label}</span>
+              </button>
+            );
+          })}
+        </div>
+        {senarai.length ? (
+          <div className="rounded-xl bg-white/80 border border-slate-100 max-h-[300px] sm:max-h-[340px] overflow-y-auto overscroll-contain custom-scrollbar">
+            <div className="grid lg:grid-cols-2 divide-y divide-slate-50 lg:divide-y-0">
+              {dipapar.map((d, i) => {
+                const j = jenisKehadiran(d.reason);
+                return (
+                  <div key={i} className="px-3 py-2 flex items-center gap-2.5 lg:border-b lg:border-slate-50 min-w-0">
+                    <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${TITIK[j]}`} />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[12px] sm:text-[13px] font-bold text-slate-800 truncate leading-snug" title={d.name}>{d.name}</p>
+                      <p className="text-[10px] sm:text-[11px] text-slate-500 truncate leading-snug">
+                        {d.reason.replace(/^(keluar|lewat):\s*/i, "")}{d.duration && d.duration !== "Hari ini" ? ` · ${d.duration}` : ""}
+                      </p>
+                    </div>
+                    <span className={`shrink-0 text-[9px] font-bold rounded-full px-1.5 py-0.5 ${LENCANA[j]}`}>{j}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ) : (
+          <p className="py-4 text-center text-sm font-bold text-green-600">Semua guru hadir bertugas hari ini.</p>
+        )}
+      </div>
+    </div>
+  );
+};
+
 const Dashboard = ({
   links,
   isLoadingLinks,
@@ -1442,100 +1509,8 @@ const Dashboard = ({
 
 
 
-      {/* Keberadaan Table Section */}
-      <div className="space-y-6">
-        <div className="flex justify-between items-center">
-          <h2 className="text-2xl font-bold text-slate-800 flex items-center gap-3">
-            <div className="p-2 neu-icon-wrapper rounded-xl text-teal-500">
-              <CalendarCheck size={20} />
-            </div>
-            Keberadaan Guru ({formatDate(attendance.date)})
-          </h2>
-          <button
-            onClick={() => setShowAttendanceModal(true)}
-            className="text-xs font-bold text-indigo-600 hover:underline flex items-center gap-1"
-          >
-            Lihat Perincian Penuh <ChevronRight size={14} />
-          </button>
-        </div>
-
-        <div className="neu-glass overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-white/40">
-                  <th className="p-4 font-bold text-slate-500 uppercase tracking-wider text-[10px]">
-                    Nama Guru
-                  </th>
-                  <th className="p-4 font-bold text-slate-500 uppercase tracking-wider text-[10px]">
-                    Sebab / Status
-                  </th>
-                  <th className="p-4 font-bold text-slate-500 uppercase tracking-wider text-[10px]">
-                    Tempoh
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {attendance.absentDetails && attendance.absentDetails.length > 0 ? (
-                  attendance.absentDetails.slice(0, 5).map((detail, idx) => (
-                    <tr
-                      key={idx}
-                      className="border-b border-white/20 hover:bg-white/40 transition-colors"
-                    >
-                      <td className="p-4">
-                        <div className="flex flex-col">
-                          <span className="font-bold text-slate-700 text-sm">
-                            {detail.name}
-                          </span>
-                          {detail.bidang && (
-                            <span className="text-[10px] font-medium text-gray-400">
-                              {detail.bidang}
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                      <td className="p-4">
-                        <span className="text-xs font-medium text-red-500 bg-red-50 px-3 py-1 rounded-full border border-red-100">
-                          {detail.reason}
-                        </span>
-                      </td>
-                      <td className="p-4">
-                        <span className="text-xs font-bold text-slate-500">
-                          {detail.duration}
-                        </span>
-                      </td>
-                    </tr>
-                  ))
-                ) : (
-                  <tr>
-                    <td
-                      colSpan={3}
-                      className="p-8 text-center text-green-600 font-bold text-sm"
-                    >
-                      Semua guru hadir bertugas hari ini.
-                    </td>
-                  </tr>
-                )}
-                {attendance.absentDetails && attendance.absentDetails.length > 5 && (
-                  <tr>
-                    <td
-                      colSpan={3}
-                      className="p-3 text-center bg-gray-50/50"
-                    >
-                      <button
-                        onClick={() => setShowAttendanceModal(true)}
-                        className="text-[10px] font-bold text-indigo-500 uppercase tracking-widest hover:text-indigo-700"
-                      >
-                        + {attendance.absentDetails.length - 5} lagi... Klik untuk lihat semua
-                      </button>
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
+      {/* Keberadaan Guru (paparan umum): jubin ringkas + senarai padat boleh skrol */}
+      <KeberadaanUtama attendance={attendance} onPerincian={() => setShowAttendanceModal(true)} />
 
       <div className="space-y-12">
         {/* Announcements Section - Landscape Layout */}
@@ -1755,6 +1730,7 @@ const AdminPanel = ({
   saveTakwim,
   takwimSumber,
   renderSumberData,
+  ringkasanKeberadaan,
   ikonAplikasi = {},
   setIkonAplikasi,
 }: {
@@ -1773,6 +1749,7 @@ const AdminPanel = ({
   saveTakwim: (e: TakwimEvent[] | undefined, opts?: SimpanTakwimOpts) => Promise<void>;
   takwimSumber?: SumberTakwim;
   renderSumberData?: (kataLaluan: string) => React.ReactNode;
+  ringkasanKeberadaan?: React.ReactNode;
   ikonAplikasi?: PetaIkon;
   setIkonAplikasi?: (p: PetaIkon) => void;
 }) => {
@@ -1854,6 +1831,7 @@ const AdminPanel = ({
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-10">
         {/* Sumber Data & Statistik Guru / Murid */}
+        {ringkasanKeberadaan && <div className="lg:col-span-2 min-w-0">{ringkasanKeberadaan}</div>}
         {renderSumberData?.(password)}
 
         {/* Manage Takwim 2026 */}
@@ -3523,6 +3501,7 @@ export default function App() {
                    takwimSumber={takwimSumber}
                    ikonAplikasi={ikonAplikasi}
                    setIkonAplikasi={setIkonAplikasi}
+                   ringkasanKeberadaan={<RingkasanKeberadaan data={dataWA} />}
                    renderSumberData={(kataLaluan: string) => (
                      <SumberDataPanel
                        kataLaluan={kataLaluan}
