@@ -68,6 +68,8 @@ import {
   MessagesSquare,
   Pencil,
   ChevronDown,
+  LayoutGrid,
+  List as IkonSenarai,
 } from "lucide-react";
 
 // --- Helpers ---
@@ -761,6 +763,10 @@ const SenaraiPautan = ({
   const [carian, setCarian] = useState("");
   const [tapis, setTapis] = useState<string>("Semua");
   const [kembang, setKembang] = useState<string | null>(null);
+  const [paparan, setPaparan] = useState<"senarai" | "grid">(() => {
+    try { return localStorage.getItem("s1sten-paparan-pautan") === "senarai" ? "senarai" : "grid"; } catch { return "grid"; }
+  });
+  const tukarPaparan = (v: "senarai" | "grid") => { setPaparan(v); try { localStorage.setItem("s1sten-paparan-pautan", v); } catch { /* */ } };
   const bukaBorang = (link?: UserLink) => {
     setRalatSimpan("");
     if (link) { setEditingLink(link); setFormData(link); }
@@ -792,9 +798,17 @@ const SenaraiPautan = ({
           <input value={carian} onChange={(e) => setCarian(e.target.value)} placeholder="Cari pautan..." style={{ paddingLeft: 32 }}
             className="w-full pr-3 py-2 neu-input text-sm text-gray-800" />
         </div>
+        <div className="flex p-0.5 bg-white rounded-xl border border-slate-200 shrink-0">
+          {([["grid", LayoutGrid, "Grid"], ["senarai", IkonSenarai, "Senarai"]] as const).map(([v, Ikon, t]) => (
+            <button key={v} onClick={() => tukarPaparan(v)} title={`Paparan ${t}`}
+              className={`p-1.5 rounded-lg ${paparan === v ? "bg-indigo-600 text-white" : "text-slate-400 hover:text-slate-700"}`}>
+              <Ikon size={16} />
+            </button>
+          ))}
+        </div>
         <button onClick={() => bukaBorang()}
           className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-bold shadow-sm">
-          <Plus size={16} /> Tambah
+          <Plus size={16} /> <span className="hidden sm:inline">Tambah</span>
         </button>
       </div>
 
@@ -812,8 +826,35 @@ const SenaraiPautan = ({
         })}
       </div>
 
+      {/* grid: jubin kecil */}
+      {dipapar.length > 0 && paparan === "grid" && (
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5">
+          {dipapar.map((link) => (
+            <div key={link.id} className="group relative neu-glass !p-0 overflow-hidden hover:ring-2 hover:ring-indigo-200 transition">
+              <a href={link.url} target="_blank" rel="noreferrer" title={link.instructions || link.url} className="block p-3 pb-2.5">
+                <div className="flex items-start gap-2 mb-2">
+                  <span className="relative w-8 h-8 shrink-0 rounded-lg bg-white border border-slate-100 flex items-center justify-center shadow-sm">
+                    <Link size={14} className="absolute text-slate-300" />
+                    <img src={`https://www.google.com/s2/favicons?sz=64&domain=${domain(link.url)}`} alt="" loading="lazy"
+                      onError={(e) => ((e.currentTarget as HTMLImageElement).style.display = "none")} className="relative w-5 h-5 rounded bg-white" />
+                  </span>
+                  <span className={`ml-auto px-1.5 py-0.5 rounded-full text-[9px] font-bold ${WARNA[link.bidang] || WARNA.Pentadbiran}`}>{link.bidang}</span>
+                </div>
+                <p className="text-[13px] font-bold text-gray-800 leading-snug line-clamp-2 min-h-[2.4em] group-hover:text-indigo-700">{link.title}</p>
+                <p className="text-[10px] text-slate-400 truncate mt-0.5">{link.instructions?.trim() ? link.instructions.replace(/\s+/g, " ") : domain(link.url)}</p>
+              </a>
+              <div className="flex items-center justify-end gap-0.5 px-1.5 pb-1.5 -mt-1 text-slate-400">
+                <button onClick={() => handleShare(link)} className="p-1.5 rounded-lg hover:bg-green-50 hover:text-green-600" title="Kongsi ke WhatsApp"><Share2 size={13} /></button>
+                <button onClick={() => bukaBorang(link)} className="p-1.5 rounded-lg hover:bg-indigo-50 hover:text-indigo-600" title="Edit"><Pencil size={13} /></button>
+                <button onClick={() => onDelete(link.id)} className="p-1.5 rounded-lg hover:bg-red-50 hover:text-red-600" title="Padam"><Trash2 size={13} /></button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* senarai padat: satu baris setiap pautan */}
-      {dipapar.length > 0 && (
+      {dipapar.length > 0 && paparan === "senarai" && (
         <div className="neu-glass !p-1.5 divide-y divide-slate-100">
           {dipapar.map((link) => {
             const buka = kembang === link.id;
