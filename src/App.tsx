@@ -2194,6 +2194,7 @@ const KeberadaanForm = ({ teachers, attendance }: { teachers: Teacher[], attenda
   const [tujuanKeluar, setTujuanKeluar] = useState("");
 
   const [lewat, setLewat] = useState("");
+  const [bukaBorang, setBukaBorang] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
@@ -2270,58 +2271,18 @@ const KeberadaanForm = ({ teachers, attendance }: { teachers: Teacher[], attenda
   };
 
   return (
-    <div className="space-y-8">
-      {/* Statistics Table */}
-      <div className="bg-white p-6 rounded-3xl shadow-sm border border-slate-100">
-        <div className="flex items-center gap-3 mb-4">
-          <div className="p-2 neu-icon-wrapper rounded-xl text-violet-600">
-            <BarChart3 size={20} />
-          </div>
-          <h3 className="text-lg font-bold text-gray-800">Statistik Kehadiran Guru</h3>
-        </div>
-        
-        <div className="overflow-hidden rounded-xl border border-slate-100">
-          <table className="w-full text-sm text-left text-gray-500">
-            <thead className="text-xs text-gray-700 uppercase bg-slate-50">
-              <tr>
-                <th scope="col" className="px-6 py-3 font-bold">Kategori</th>
-                <th scope="col" className="px-6 py-3 text-center font-bold">Jumlah</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr className="bg-white border-b hover:bg-slate-50 transition-colors">
-                <td className="px-6 py-4 font-medium text-gray-900 whitespace-nowrap">Jumlah Guru</td>
-                <td className="px-6 py-4 text-center font-bold">{attendance.total}</td>
-              </tr>
-              <tr className="bg-white border-b hover:bg-slate-50 transition-colors">
-                <td className="px-6 py-4 font-medium text-emerald-600 whitespace-nowrap flex items-center gap-2">
-                  <div className="w-2 h-2 rounded-full bg-emerald-500"></div>
-                  Hadir
-                </td>
-                <td className="px-6 py-4 text-center font-bold text-emerald-600">{attendance.present}</td>
-              </tr>
-              <tr className="bg-white hover:bg-slate-50 transition-colors">
-                <td className="px-6 py-4 font-medium text-rose-600 whitespace-nowrap flex items-center gap-2">
-                  <div className="w-2 h-2 rounded-full bg-rose-500"></div>
-                  Tidak Hadir / Urusan Luar
-                </td>
-                <td className="px-6 py-4 text-center font-bold text-rose-600">{attendance.absent}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <div className="flex items-center gap-3 mb-6">
-        <div className="p-2 neu-icon-wrapper rounded-xl text-teal-500">
-          <ClipboardList size={24} />
-        </div>
-        <h2 className="text-2xl font-bold text-gray-800">
-          Borang Keberadaan Guru
-        </h2>
-      </div>
-
-      <div className="neu-glass p-8 max-w-3xl">
+    <div className="space-y-3">
+      {/* Borang: dilipat secara lalai supaya paparan ringkas (statistik kini dalam kad Keberadaan Guru) */}
+      <button onClick={() => setBukaBorang(!bukaBorang)} className="w-full neu-glass px-4 py-3 flex items-center gap-3 text-left">
+        <span className="p-1.5 rounded-lg bg-teal-50 text-teal-600 shrink-0"><ClipboardList size={16} /></span>
+        <span className="flex-1 min-w-0">
+          <span className="block font-bold text-gray-800 text-sm sm:text-base">Borang Keberadaan Guru</span>
+          <span className="block text-[11px] text-slate-500">Isi sendiri: tidak hadir, mohon keluar atau lewat</span>
+        </span>
+        <ChevronDown size={18} className={`text-slate-400 shrink-0 transition-transform ${bukaBorang ? "rotate-180" : ""}`} />
+      </button>
+      {bukaBorang && (
+      <div className="neu-glass p-5 sm:p-8 max-w-3xl">
         <div className="mb-8 p-4 bg-teal-50 text-teal-800 rounded-xl text-sm border border-teal-100 neu-inset">
           <p className="font-bold mb-1">Makluman:</p>
           <p>
@@ -2573,6 +2534,7 @@ const KeberadaanForm = ({ teachers, attendance }: { teachers: Teacher[], attenda
           </AnimatePresence>
         </form>
       </div>
+      )}
     </div>
   );
 };
@@ -3538,8 +3500,8 @@ export default function App() {
                  <PengurusanPanitia files={files} setFiles={setFiles} />
                )}
                {activeTab === "keberadaan" && (
-                 <div className="space-y-6">
-                   <KeberadaanWhatsApp guru={teachersList} data={dataWA} onBerubah={setDataWA} tiadaBorang={tiadaBorang} teksKongsi={teksKongsi} />
+                 <div className="space-y-4 sm:space-y-6">
+                   <KeberadaanWhatsApp guru={teachersList} data={dataWA} onBerubah={setDataWA} tiadaBorang={tiadaBorang} teksKongsi={teksKongsi} jumlahGuru={attendance.total} />
                    <KeberadaanForm teachers={teachersList} attendance={attendance} />
                  </div>
                )}
