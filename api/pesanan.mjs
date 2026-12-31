@@ -1,0 +1,286 @@
+// DIJANA oleh scripts/bina-api.mjs — jangan ubah terus; ubah netlify/functions/ dan jalankan semula.
+
+// netlify/lib/stor.mts
+var URL_REDIS = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || "";
+var TOKEN_REDIS = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || "";
+var gunaRedis = () => !!(URL_REDIS && TOKEN_REDIS);
+var redis = async (cmd) => {
+  const r = await fetch(URL_REDIS, { method: "POST", headers: { authorization: `Bearer ${TOKEN_REDIS}`, "content-type": "application/json" }, body: JSON.stringify(cmd) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || d.error) throw new Error(`Redis: ${d.error || r.status}`);
+  return d.result;
+};
+var SAIZ_KETUL = 6e5;
+var b64 = (b) => Buffer.from(new Uint8Array(b)).toString("base64");
+var dariB64 = (s) => {
+  const u = Buffer.from(s, "base64");
+  return u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength);
+};
+var LUA_TULIS = `
+local v = redis.call('GET', KEYS[2])
+if ARGV[2] == 'match' and v ~= ARGV[3] then return false end
+if ARGV[2] == 'new' and redis.call('EXISTS', KEYS[1]) == 1 then return false end
+redis.call('SET', KEYS[1], ARGV[1])
+return redis.call('INCR', KEYS[2])`;
+var storRedis = (nama) => {
+  const K = (k) => `${nama}:d:${k}`, V = (k) => `${nama}:v:${k}`, M = (k) => `${nama}:m:${k}`, B = (k, i) => `${nama}:b:${k}:${i}`;
+  const bacaFail = async (k) => {
+    const m = await redis(["GET", M(k)]);
+    if (!m) return null;
+    const meta = JSON.parse(m);
+    const ketul = meta.n ? await redis(["MGET", ...Array.from({ length: meta.n }, (_, i) => B(k, i))]) : [];
+    if (ketul.some((x) => x == null)) return null;
+    return { data: dariB64(ketul.join("")), metadata: meta.metadata || {} };
+  };
+  const s = {
+    async get(k, o) {
+      return (await s.getWithMetadata(k, o))?.data ?? null;
+    },
+    async getWithMetadata(k, o) {
+      if (o?.type === "arrayBuffer") return bacaFail(k);
+      const [d, v] = await redis(["MGET", K(k), V(k)]);
+      if (d == null) return null;
+      return { data: o?.type === "json" ? JSON.parse(d) : d, etag: v == null ? void 0 : String(v) };
+    },
+    async setJSON(k, nilai, o) {
+      const mod = o?.onlyIfMatch ? "match" : o?.onlyIfNew ? "new" : "any";
+      const r = await redis(["EVAL", LUA_TULIS, 2, K(k), V(k), JSON.stringify(nilai), mod, o?.onlyIfMatch || ""]);
+      return r == null ? { modified: false } : { modified: true, etag: String(r) };
+    },
+    async set(k, nilai, o) {
+      if (typeof nilai === "string") return s.setJSON(k, nilai);
+      await s.delete(k);
+      const t = b64(nilai);
+      const n = Math.max(1, Math.ceil(t.length / SAIZ_KETUL));
+      for (let i = 0; i < n; i++) await redis(["SET", B(k, i), t.slice(i * SAIZ_KETUL, (i + 1) * SAIZ_KETUL)]);
+      await redis(["SET", M(k), JSON.stringify({ n, metadata: o?.metadata || {} })]);
+      return { modified: true };
+    },
+    async delete(k) {
+      const m = await redis(["GET", M(k)]).catch(() => null);
+      const n = m ? JSON.parse(m).n || 0 : 0;
+      await redis(["DEL", K(k), V(k), M(k), ...Array.from({ length: n }, (_, i) => B(k, i))]);
+    }
+  };
+  return s;
+};
+var storNetlify = (opts) => {
+  let asal;
+  const dapat = async () => asal ||= (await import("@netlify/blobs")).getStore(opts);
+  return {
+    get: async (k, o) => (await dapat()).get(k, o),
+    getWithMetadata: async (k, o) => (await dapat()).getWithMetadata(k, o),
+    setJSON: async (k, v, o) => (await dapat()).setJSON(k, v, o),
+    set: async (k, v, o) => (await dapat()).set(k, v, o),
+    delete: async (k) => (await dapat()).delete(k)
+  };
+};
+var getStore = (opts) => gunaRedis() ? storRedis(opts.name) : storNetlify(opts);
+
+// netlify/lib/erph.mts
+var ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "dzurri";
+var RAHSIA = process.env.PESANAN_SECRET || `s1sten-pesanan::${ADMIN_PASSWORD}`;
+var ERPH_CSV = process.env.ERPH_CSV_URL || "https://docs.google.com/spreadsheets/d/1QFdMcxy_vDHTJndCgRepmetFSO5d50j0mjWfonwf3BM/export?format=csv&gid=1195964566";
+var HAYAT_TOKEN = 1e3 * 60 * 60 * 24 * 30;
+var seragamNama = (n) => n.trim().toUpperCase().replace(/\s+/g, " ");
+var MODERATOR = ["MOHD DZURRI BIN BACHOK", ...(process.env.MODERATOR_NAMA || "").split(",")].map(seragamNama).filter(Boolean);
+var isModerator = (nama) => MODERATOR.includes(seragamNama(nama));
+var PENTADBIR_NAMA = (process.env.PENTADBIR_NAMA || "").split(",").map(seragamNama).filter(Boolean);
+var isPentadbir = (g) => isModerator(g.nama) || PENTADBIR_NAMA.includes(seragamNama(g.nama)) || /^(PENGETUA|PENOLONG KANAN|PK\b|GPK\b|TIMBALAN PENGETUA)/i.test((g.jawatan || "").trim());
+var enc = new TextEncoder();
+var b64url = (b) => Buffer.from(b instanceof Uint8Array ? b : new Uint8Array(b)).toString("base64url");
+var kunciHmac = () => crypto.subtle.importKey("raw", enc.encode(RAHSIA), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
+var tandatangan = async (s) => b64url(await crypto.subtle.sign("HMAC", await kunciHmac(), enc.encode(s)));
+var pidDari = async (login) => (await tandatangan(`pid:${login.toLowerCase()}`)).slice(0, 16);
+var buatToken = async (login, pid) => {
+  const muatan = b64url(enc.encode(JSON.stringify({ l: login, p: pid, e: Date.now() + HAYAT_TOKEN })));
+  return `${muatan}.${await tandatangan(muatan)}`;
+};
+var semakToken = async (token) => {
+  const [muatan, ttd] = String(token || "").split(".");
+  if (!muatan || !ttd || await tandatangan(muatan) !== ttd) return null;
+  try {
+    const d = JSON.parse(Buffer.from(muatan, "base64url").toString("utf8"));
+    return d.e > Date.now() ? d : null;
+  } catch {
+    return null;
+  }
+};
+var huraiCsv = (t) => {
+  const baris = [];
+  let r = [], c = "", q = false;
+  for (let i = 0; i < t.length; i++) {
+    const ch = t[i];
+    if (q) {
+      if (ch === '"' && t[i + 1] === '"') {
+        c += '"';
+        i++;
+      } else if (ch === '"') q = false;
+      else c += ch;
+    } else if (ch === '"') q = true;
+    else if (ch === ",") {
+      r.push(c);
+      c = "";
+    } else if (ch === "\n") {
+      r.push(c);
+      baris.push(r);
+      r = [];
+      c = "";
+    } else if (ch !== "\r") c += ch;
+  }
+  if (c || r.length) {
+    r.push(c);
+    baris.push(r);
+  }
+  return baris;
+};
+var cariGuru = async (login) => {
+  const r = await fetch(`${ERPH_CSV}&t=${Date.now()}`);
+  if (!r.ok) throw new Error("Pangkalan data eRPH tidak dapat dibaca.");
+  const g = huraiCsv(await r.text());
+  const hi = g.findIndex((row2) => row2.some((c) => /^login$/i.test(c.trim())));
+  if (hi < 0) throw new Error("Lajur LOGIN tidak dijumpai dalam pangkalan data eRPH.");
+  const h2 = g[hi].map((c) => c.trim().toLowerCase());
+  const iL = h2.indexOf("login");
+  const iN = h2.findIndex((x) => x === "nama guru" || x === "nama");
+  const iG = h2.findIndex((x) => /gambar|foto/.test(x));
+  const iB = h2.findIndex((x) => /bidang/.test(x)) >= 0 ? h2.findIndex((x) => /bidang/.test(x)) : h2.findIndex((x) => /jawatan/.test(x));
+  const iJ = h2.findIndex((x) => /jawatan/.test(x));
+  const seragam = (v) => (v || "").normalize("NFKC").replace(/[\s\u200B-\u200D\u2060\uFEFF]/g, "").replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D]/g, '"').toLowerCase();
+  const iE = h2.findIndex((x) => /^e-?mel$|^email$/.test(x));
+  const sasar = seragam(login);
+  const ada = (row2) => !!(row2[iN] || "").trim();
+  const baris = g.slice(hi + 1);
+  const row = baris.find((r2) => ada(r2) && seragam(r2[iL]) === sasar) || (sasar.includes("@") && iE >= 0 ? baris.find((r2) => ada(r2) && seragam(r2[iE]) === sasar) : void 0);
+  if (!row) return null;
+  return { login: (row[iL] || "").trim(), nama: row[iN].trim(), gambar: iG >= 0 ? (row[iG] || "").trim() : "", bidang: iB >= 0 ? (row[iB] || "").trim() : "", jawatan: iJ >= 0 ? (row[iJ] || "").trim() : "" };
+};
+var awam = (g) => ({ nama: g.nama, gambar: g.gambar, bidang: g.bidang });
+
+// netlify/functions/pesanan.mts
+var CORS = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-methods": "GET, POST, OPTIONS",
+  "access-control-allow-headers": "content-type, x-admin-password",
+  "access-control-max-age": "86400"
+};
+var MAKS_TEKS = 1e3;
+var MAKS_BENANG = 300;
+var json = (d, status = 200) => new Response(JSON.stringify(d), { status, headers: { ...CORS, "content-type": "application/json", "cache-control": "no-store" } });
+var jsonCache = (d) => new Response(JSON.stringify(d), { headers: { ...CORS, "content-type": "application/json", "cache-control": "no-store", "vercel-cdn-cache-control": "max-age=5" } });
+var KUNCI = "pesanan";
+var ubah = async (store, fn) => {
+  for (let cubaan = 0; cubaan < 12; cubaan++) {
+    if (cubaan) await new Promise((r) => setTimeout(r, 25 + Math.random() * 60 * Math.min(cubaan, 5)));
+    const ada = await store.getWithMetadata(KUNCI, { type: "json" });
+    const semasa = ada?.data?.pesanan || [];
+    const hasil = fn(structuredClone(semasa));
+    if (hasil instanceof Response) return hasil;
+    const tulis = ada?.etag ? await store.setJSON(KUNCI, { pesanan: hasil }, { onlyIfMatch: ada.etag }) : await store.setJSON(KUNCI, { pesanan: hasil }, { onlyIfNew: true });
+    if (tulis.modified !== false) return json({ pesanan: hasil });
+  }
+  return json({ ralat: "Sistem sibuk, sila cuba lagi." }, 409);
+};
+var handler = async (req) => {
+  const store = getStore({ name: "s1sten", consistency: "strong" });
+  if (req.method === "GET") {
+    const d = await store.get(KUNCI, { type: "json" });
+    return jsonCache({ pesanan: d?.pesanan || [] });
+  }
+  if (req.method !== "POST") return json({ ralat: "Kaedah tidak dibenarkan" }, 405);
+  const body = await req.json().catch(() => ({}));
+  if (body.aksi === "log-masuk") {
+    let login = String(body.login || "").trim();
+    if (!login || login.length > 60) return json({ ralat: "Sila masukkan Login ID eRPH." }, 400);
+    const guru = await cariGuru(login);
+    if (!guru) return json({ ralat: "Login ID tidak dijumpai dalam sistem eRPH. Pastikan ia sama seperti Login ID yang digunakan untuk masuk eRPH (cth. seni02), atau cuba guna e-mel yang didaftarkan dalam eRPH." }, 401);
+    const pid = await pidDari(guru.login);
+    login = guru.login;
+    return json({ token: await buatToken(login, pid), guru: { ...awam(guru), pid, moderator: isModerator(guru.nama), pentadbir: isPentadbir(guru) } });
+  }
+  if (body.aksi === "sesi") {
+    const t = await semakToken(body.token);
+    if (!t) return json({ ralat: "Sesi tamat. Sila log masuk semula." }, 401);
+    const guru = await cariGuru(t.l);
+    if (!guru) return json({ ralat: "Akaun anda tiada lagi dalam sistem eRPH." }, 401);
+    return json({ guru: { ...awam(guru), pid: t.p, moderator: isModerator(guru.nama), pentadbir: isPentadbir(guru) } });
+  }
+  if (body.aksi === "hantar") {
+    const t = await semakToken(body.token);
+    if (!t) return json({ ralat: "Sesi tamat. Sila log masuk semula." }, 401);
+    const teks = String(body.teks || "").replace(/\r/g, "").trim();
+    if (!teks) return json({ ralat: "Pesanan kosong." }, 400);
+    if (teks.length > MAKS_TEKS) return json({ ralat: `Pesanan terlalu panjang (maks ${MAKS_TEKS} aksara).` }, 400);
+    const guru = await cariGuru(t.l);
+    if (!guru) return json({ ralat: "Akaun anda tiada lagi dalam sistem eRPH." }, 403);
+    const m = { id: crypto.randomUUID(), pid: t.p, ...awam(guru), teks, masa: (/* @__PURE__ */ new Date()).toISOString() };
+    return ubah(store, (s) => {
+      const seminit = Date.now() - 6e4;
+      const baru = [...s, ...s.flatMap((b) => b.balasan)].filter((x) => x.pid === t.p && Date.parse(x.masa) > seminit).length;
+      if (baru >= 6) return json({ ralat: "Terlalu banyak pesanan dalam masa singkat. Cuba sebentar lagi." }, 429);
+      if (body.balasKepada) {
+        const b = s.find((x) => x.id === body.balasKepada);
+        if (!b) return json({ ralat: "Pesanan asal telah dipadam." }, 404);
+        b.balasan.push(m);
+        return [b, ...s.filter((x) => x.id !== b.id)];
+      }
+      return [{ ...m, balasan: [] }, ...s].slice(0, MAKS_BENANG);
+    });
+  }
+  if (body.aksi === "padam") {
+    let admin = req.headers.get("x-admin-password") === ADMIN_PASSWORD;
+    const t = admin ? null : await semakToken(body.token);
+    if (!admin && !t) return json({ ralat: "Tiada kebenaran." }, 401);
+    if (!admin && t) {
+      const g = await cariGuru(t.l);
+      if (g && isModerator(g.nama)) admin = true;
+    }
+    const id = String(body.id || "");
+    return ubah(store, (s) => {
+      const boleh = (m) => admin || m.pid === t.p;
+      const b = s.find((x) => x.id === id);
+      if (b) {
+        if (!boleh(b)) return json({ ralat: "Anda hanya boleh memadam pesanan sendiri." }, 403);
+        return s.filter((x) => x.id !== id);
+      }
+      for (const x of s) {
+        const r = x.balasan.find((y) => y.id === id);
+        if (r) {
+          if (!boleh(r)) return json({ ralat: "Anda hanya boleh memadam pesanan sendiri." }, 403);
+          x.balasan = x.balasan.filter((y) => y.id !== id);
+          return s;
+        }
+      }
+      return json({ ralat: "Pesanan tidak dijumpai." }, 404);
+    });
+  }
+  return json({ ralat: "Aksi tidak dikenali." }, 400);
+};
+var pesanan_default = async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+  try {
+    return await handler(req);
+  } catch (e) {
+    return json({ ralat: `Ralat pelayan: ${e?.message || e}` }, 500);
+  }
+};
+
+// <stdin>
+var h = (req) => {
+  const params = {};
+  return pesanan_default(req, { params });
+};
+var GET = h;
+var POST = h;
+var PUT = h;
+var PATCH = h;
+var DELETE = h;
+var OPTIONS = h;
+export {
+  DELETE,
+  GET,
+  OPTIONS,
+  PATCH,
+  POST,
+  PUT
+};

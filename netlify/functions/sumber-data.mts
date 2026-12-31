@@ -2,7 +2,7 @@
 // GET  /api/sumber-data            -> { guru?: Sumber, murid?: Sumber }
 // POST /api/sumber-data            -> body: { jenis: "guru"|"murid", url?, fail?: {nama, jenisMime, base64} , padam?: true }
 //                                     header: x-admin-password
-import { getStore } from "@netlify/blobs";
+import { getStore } from "../lib/stor.mts";
 import type { Config } from "@netlify/functions";
 
 const CORS = {

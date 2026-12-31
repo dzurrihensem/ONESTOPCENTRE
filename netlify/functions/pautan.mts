@@ -2,7 +2,7 @@
 //  GET    /api/user-links          -> UserLink[]
 //  POST   /api/user-links          -> body: UserLink (tambah / kemas kini ikut id)  -> UserLink[]
 //  DELETE /api/user-links/:id      -> UserLink[]
-import { getStore } from "@netlify/blobs";
+import { getStore } from "../lib/stor.mts";
 import type { Config, Context } from "@netlify/functions";
 
 const CORS = {
@@ -36,7 +36,8 @@ const bersih = (l: any): Pautan | null => {
 };
 
 const ubah = async (store: ReturnType<typeof getStore>, fn: (s: Pautan[]) => Pautan[] | Response) => {
-  for (let cubaan = 0; cubaan < 5; cubaan++) {
+  for (let cubaan = 0; cubaan < 12; cubaan++) {
+    if (cubaan) await new Promise((r) => setTimeout(r, 25 + Math.random() * 60 * Math.min(cubaan, 5))); // tunggu sebentar sebelum cuba semula
     const ada = await store.getWithMetadata(KUNCI, { type: "json" });
     const semasa: Pautan[] = Array.isArray(ada?.data) ? (ada!.data as Pautan[]) : [];
     const hasil = fn([...semasa]);

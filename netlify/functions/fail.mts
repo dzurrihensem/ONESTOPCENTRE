@@ -1,5 +1,5 @@
 // Hidangkan fail senarai guru/murid yang dimuat naik oleh admin.  GET /api/fail/<kunci>
-import { getStore } from "@netlify/blobs";
+import { getStore } from "../lib/stor.mts";
 import type { Config, Context } from "@netlify/functions";
 
 const CORS = {

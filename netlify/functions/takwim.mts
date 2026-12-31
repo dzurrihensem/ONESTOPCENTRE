@@ -5,7 +5,7 @@
 // POST /api/takwim { aksi: "semak" }                 -> { boleh: true, nama }   (semak kebenaran mengubah takwim)
 // POST /api/takwim { aksi: "simpan-acara", acara }   -> tambah / kemas kini satu acara (ikut id)
 // POST /api/takwim { aksi: "padam-acara", id }       -> padam satu acara
-import { getStore } from "@netlify/blobs";
+import { getStore } from "../lib/stor.mts";
 import type { Config } from "@netlify/functions";
 import { ADMIN_PASSWORD, guruDariToken, isPentadbir } from "../lib/erph.mts";
 
@@ -64,7 +64,8 @@ const handler = async (req: Request) => {
 
   // ubah satu acara (selamat walaupun beberapa pentadbir mengubah serentak)
   if (body?.aksi === "simpan-acara" || body?.aksi === "padam-acara") {
-    for (let cubaan = 0; cubaan < 5; cubaan++) {
+    for (let cubaan = 0; cubaan < 12; cubaan++) {
+    if (cubaan) await new Promise((r) => setTimeout(r, 25 + Math.random() * 60 * Math.min(cubaan, 5))); // tunggu sebentar sebelum cuba semula
       const ada = await store.getWithMetadata("takwim", { type: "json" });
       const d: any = ada?.data || { events: [] };
       let events: any[] = Array.isArray(d.events) ? d.events : [];

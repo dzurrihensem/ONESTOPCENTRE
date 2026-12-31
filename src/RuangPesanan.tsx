@@ -15,11 +15,11 @@ export const simpanSesi = (s: Sesi | null) => {
 };
 
 export const apiPesanan = async (body?: object, kataLaluanAdmin?: string) => {
-  const r = await fetch(apiUrl(body ? "/api/pesanan" : `/api/pesanan?t=${Date.now()}`), body ? {
+  const r = await fetch(apiUrl("/api/pesanan"), body ? {
     method: "POST",
     headers: { "content-type": "application/json", ...(kataLaluanAdmin ? { "x-admin-password": kataLaluanAdmin } : {}) },
     body: JSON.stringify(body),
-  } : undefined);
+  } : { cache: "no-store" });
   const ct = r.headers.get("content-type") || "";
   if (!ct.includes("json")) throw new Error(`Pelayan tidak tersedia (kod ${r.status}).`);
   const d = await r.json();

@@ -5,7 +5,7 @@
 //  POST /api/keberadaan { aksi: "padam-hari", tarikh }
 //  POST /api/keberadaan { aksi: "penyelaras", senarai[] }   (admin / pentadbir sahaja)
 // Kebenaran: x-admin-password, ATAU x-token-guru (pentadbir / moderator / penyelaras keberadaan).
-import { getStore } from "@netlify/blobs";
+import { getStore } from "../lib/stor.mts";
 import type { Config } from "@netlify/functions";
 import { ADMIN_PASSWORD, guruDariToken, isPentadbir } from "../lib/erph.mts";
 
@@ -17,6 +17,9 @@ const CORS = {
 };
 const json = (d: unknown, status = 200) =>
   new Response(JSON.stringify(d), { status, headers: { ...CORS, "content-type": "application/json", "cache-control": "no-store" } });
+// GET boleh dicache sebentar di CDN Vercel (kurangkan bacaan storan bila ramai pengguna serentak)
+const jsonCache = (d: unknown) =>
+  new Response(JSON.stringify(d), { headers: { ...CORS, "content-type": "application/json", "cache-control": "no-store", "vercel-cdn-cache-control": "max-age=20" } });
 
 const KUNCI = "keberadaan-wa";
 const SIMPAN_HARI = 120; // simpan snapshot 120 hari terakhir
@@ -50,7 +53,8 @@ const baca = async (store: ReturnType<typeof getStore>) => {
   return { etag: ada?.etag, data: { hari: d.hari || {}, alias: d.alias || {}, penyelaras: d.penyelaras || [] } as Data };
 };
 const ubah = async (store: ReturnType<typeof getStore>, fn: (d: Data) => Data | Response) => {
-  for (let c = 0; c < 5; c++) {
+  for (let c = 0; c < 12; c++) {
+    if (c) await new Promise((r) => setTimeout(r, 25 + Math.random() * 60 * Math.min(c, 5))); // tunggu sebentar sebelum cuba semula
     const { etag, data } = await baca(store);
     const hasil = fn(structuredClone(data));
     if (hasil instanceof Response) return hasil;
@@ -62,7 +66,7 @@ const ubah = async (store: ReturnType<typeof getStore>, fn: (d: Data) => Data | 
 
 const handler = async (req: Request) => {
   const store = getStore({ name: "s1sten", consistency: "strong" });
-  if (req.method === "GET") return json((await baca(store)).data);
+  if (req.method === "GET") return jsonCache((await baca(store)).data);
   if (req.method !== "POST") return json({ ralat: "Kaedah tidak dibenarkan" }, 405);
   const body: any = await req.json().catch(() => ({}));
 

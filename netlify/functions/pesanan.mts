@@ -4,7 +4,7 @@
 //  POST /api/pesanan { aksi: "hantar", token, teks, balasKepada? }  -> { pesanan }
 //  POST /api/pesanan { aksi: "padam", token?, id }    -> { pesanan }  (penulis sendiri, atau admin melalui x-admin-password)
 // Nama penuh & gambar penulis SENTIASA diambil daripada pangkalan data eRPH di pelayan (bukan daripada pelayar).
-import { getStore } from "@netlify/blobs";
+import { getStore } from "../lib/stor.mts";
 import type { Config } from "@netlify/functions";
 import { ADMIN_PASSWORD, isModerator, isPentadbir, pidDari, buatToken, semakToken, cariGuru, awam } from "../lib/erph.mts";
 
@@ -23,12 +23,16 @@ type Benang = Mesej & { balasan: Mesej[] };
 
 const json = (d: unknown, status = 200) =>
   new Response(JSON.stringify(d), { status, headers: { ...CORS, "content-type": "application/json", "cache-control": "no-store" } });
+// GET boleh dicache sebentar di CDN Vercel (kurangkan bacaan storan bila ramai pengguna serentak)
+const jsonCache = (d: unknown) =>
+  new Response(JSON.stringify(d), { headers: { ...CORS, "content-type": "application/json", "cache-control": "no-store", "vercel-cdn-cache-control": "max-age=5" } });
 
 
 // ---------- simpanan ----------
 const KUNCI = "pesanan";
 const ubah = async (store: ReturnType<typeof getStore>, fn: (s: Benang[]) => Benang[] | Response) => {
-  for (let cubaan = 0; cubaan < 5; cubaan++) {
+  for (let cubaan = 0; cubaan < 12; cubaan++) {
+    if (cubaan) await new Promise((r) => setTimeout(r, 25 + Math.random() * 60 * Math.min(cubaan, 5))); // tunggu sebentar sebelum cuba semula
     const ada = await store.getWithMetadata(KUNCI, { type: "json" });
     const semasa: Benang[] = ((ada?.data as any)?.pesanan as Benang[]) || [];
     const hasil = fn(structuredClone(semasa));
@@ -45,7 +49,7 @@ const handler = async (req: Request) => {
   const store = getStore({ name: "s1sten", consistency: "strong" });
   if (req.method === "GET") {
     const d: any = await store.get(KUNCI, { type: "json" });
-    return json({ pesanan: d?.pesanan || [] });
+    return jsonCache({ pesanan: d?.pesanan || [] });
   }
   if (req.method !== "POST") return json({ ralat: "Kaedah tidak dibenarkan" }, 405);
   const body: any = await req.json().catch(() => ({}));

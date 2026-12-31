@@ -14,7 +14,7 @@ type TiadaBorang = { name: string; reason: string; duration: string; bidang?: st
 
 export const ambilKeberadaanWA = async (): Promise<DataKeberadaan | null> => {
   try {
-    const r = await fetch(apiUrl(`/api/keberadaan?t=${Date.now()}`));
+    const r = await fetch(apiUrl("/api/keberadaan"), { cache: "no-store" });
     if (!r.ok || !(r.headers.get("content-type") || "").includes("json")) return null;
     return await r.json();
   } catch { return null; }

@@ -1,7 +1,7 @@
 // Ikon tersuai untuk "Aplikasi Digital SSEMJ" (menggantikan logo dari Google Sheet).
 // GET  /api/ikon -> { [kunci]: dataUrl }
 // POST /api/ikon -> body: { kunci, dataUrl | null }  header: x-admin-password
-import { getStore } from "@netlify/blobs";
+import { getStore } from "../lib/stor.mts";
 import type { Config } from "@netlify/functions";
 
 const CORS = {
