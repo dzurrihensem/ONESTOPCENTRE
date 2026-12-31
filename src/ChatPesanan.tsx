@@ -29,6 +29,8 @@ const mulakan = () => {
     .then((d) => { const baru = { ...s, guru: d.guru }; simpanSesi(baru); set({ sesi: baru }); })
     .catch((e: any) => { if (e.status === 401) { simpanSesi(null); set({ sesi: null }); } });
 };
+/** Kemas kini sesi log masuk (dikongsi dengan Takwim) */
+export const tetapkanSesi = (sesi: Sesi | null) => { simpanSesi(sesi); set({ sesi }); };
 export const bukaChat = () => {
   const kini = Date.now();
   try { localStorage.setItem(KUNCI_DILIHAT, String(kini)); } catch { /* */ }

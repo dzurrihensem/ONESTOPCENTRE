@@ -693,10 +693,12 @@ const SenaraiPautan = ({
   onDelete,
 }: {
   links: UserLink[];
-  onSave: (link: UserLink) => void;
+  onSave: (link: UserLink) => Promise<void>;
   onDelete: (id: string) => void;
 }) => {
   const [showForm, setShowForm] = useState(false);
+  const [menyimpan, setMenyimpan] = useState(false);
+  const [ralatSimpan, setRalatSimpan] = useState("");
   const [editingLink, setEditingLink] = useState<UserLink | null>(null);
   const [formData, setFormData] = useState<Partial<UserLink>>({
     title: "",
@@ -713,10 +715,12 @@ const SenaraiPautan = ({
     "Kesenian",
   ] as const;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (formData.title && formData.url) {
-      onSave({
+      setMenyimpan(true); setRalatSimpan("");
+      try {
+      await onSave({
         id: editingLink?.id || Date.now().toString(),
         title: formData.title,
         url: formData.url,
@@ -724,6 +728,12 @@ const SenaraiPautan = ({
         bidang: (formData.bidang as any) || "Pentadbiran",
         date: new Date().toISOString().split("T")[0],
       });
+      } catch (err: any) {
+        setRalatSimpan(err?.message || "Gagal menyimpan pautan.");
+        setMenyimpan(false);
+        return;
+      }
+      setMenyimpan(false);
       setShowForm(false);
       setEditingLink(null);
       setFormData({
@@ -803,7 +813,10 @@ const SenaraiPautan = ({
                   Pautan/Link
                 </label>
                 <input
-                  type="url"
+                  type="text"
+                  inputMode="url"
+                  autoCapitalize="none"
+                  autoCorrect="off"
                   value={formData.url}
                   onChange={(e) =>
                     setFormData({ ...formData, url: e.target.value })
@@ -848,19 +861,21 @@ const SenaraiPautan = ({
                 </select>
               </div>
             </div>
+            {ralatSimpan && <p className="text-sm font-semibold text-red-600">{ralatSimpan}</p>}
             <div className="flex justify-end gap-4 pt-4">
               <button
                 type="button"
-                onClick={() => setShowForm(false)}
+                onClick={() => { setShowForm(false); setRalatSimpan(""); }}
                 className="px-6 py-3 neu-button text-gray-500 font-bold"
               >
                 Batal
               </button>
               <button
                 type="submit"
-                className="px-8 py-3 neu-icon-wrapper text-indigo-600 rounded-xl font-bold"
+                disabled={menyimpan}
+                className="px-8 py-3 neu-icon-wrapper text-indigo-600 rounded-xl font-bold disabled:opacity-50"
               >
-                Simpan
+                {menyimpan ? "Menyimpan..." : "Simpan"}
               </button>
             </div>
           </form>
@@ -1440,6 +1455,7 @@ const Dashboard = ({
   refreshTakwim,
   takwimSumber,
   ikonAplikasi = {},
+  setTakwimEvents,
 }: {
   links: WebLink[];
   isLoadingLinks: boolean;
@@ -1454,10 +1470,11 @@ const Dashboard = ({
   refreshTakwim: () => void;
   takwimSumber?: SumberTakwim;
   ikonAplikasi?: PetaIkon;
+  setTakwimEvents?: (e: TakwimEvent[]) => void;
 }) => {
   const [showAttendanceModal, setShowAttendanceModal] = useState(false);
   const [kategoriTakwim, setKategoriTakwim] = useState("Semua");
-  const senaraiKategori = ["Semua", ...["Pengurusan", "Kurikulum", "HEM", "Kokurikulum", "Kesenian", "Umum"].filter((k) =>
+  const senaraiKategori = ["Semua", ...["Pengurusan", "Kurikulum", "HEM", "Kokurikulum", "Kesenian", "Cuti", "Umum"].filter((k) =>
     takwimEvents.some((e) => kategoriAcara(e) === k))];
   const takwimDitapis = kategoriTakwim === "Semua" ? takwimEvents : takwimEvents.filter((e) => kategoriAcara(e) === kategoriTakwim);
   // tahun takwim ikut acara yang dimuat naik (tahun paling banyak acara)
@@ -1553,7 +1570,7 @@ const Dashboard = ({
             ))}
           </div>
         )}
-        <TakwimBento events={takwimDitapis} />
+        <TakwimBento events={takwimDitapis} semua={takwimEvents} onBerubah={setTakwimEvents ? (e) => setTakwimEvents(e as TakwimEvent[]) : undefined} />
       </div>
 
       {/* Apps Grid Section */}
@@ -3342,10 +3359,10 @@ export default function App() {
 
   const fetchUserLinks = async () => {
     try {
-      const res = await fetch("/api/user-links");
-      if (res.ok) {
+      const res = await fetch(apiUrl(`/api/user-links?t=${Date.now()}`));
+      if (res.ok && (res.headers.get("content-type") || "").includes("json")) {
         const data = await res.json();
-        setUserLinks(data);
+        if (Array.isArray(data)) setUserLinks(data);
       }
     } catch (error) {
       console.error("Error fetching user links:", error);
@@ -3390,54 +3407,20 @@ export default function App() {
     }
   };
 
-  const saveUserLink = async (link: UserLink) => {
-    try {
-      // 1. Save locally (mock)
-      const res = await fetch("/api/user-links", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(link),
-      });
-
-      // 2. Send to Google Sheet (Share_Link tab)
-      // Replace this URL with your deployed Google Apps Script Web App URL
-      const GOOGLE_SCRIPT_URL = "YOUR_DEPLOYED_SCRIPT_URL_HERE"; 
-      
-      if (GOOGLE_SCRIPT_URL && GOOGLE_SCRIPT_URL !== "YOUR_DEPLOYED_SCRIPT_URL_HERE") {
-        try {
-          await fetch(GOOGLE_SCRIPT_URL, {
-            method: "POST",
-            mode: "no-cors", // Important for GAS without CORS headers
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(link),
-          });
-          console.log("Data sent to Google Sheet successfully");
-        } catch (sheetError) {
-          console.error("Error sending to Google Sheet:", sheetError);
-        }
-      } else {
-        console.warn("Google Script URL not set. Please update GOOGLE_SCRIPT_URL in src/App.tsx.");
-      }
-
-      if (res.ok) {
-        fetchUserLinks();
-      }
-    } catch (error) {
-      console.error("Error saving user link:", error);
-    }
+  // Senarai Pautan: disimpan di pelayan (Netlify Blobs) supaya dikongsi semua pengguna & semua peranti
+  const hantarPautan = async (url: string, init: RequestInit) => {
+    const res = await fetch(apiUrl(url), init);
+    const ct = res.headers.get("content-type") || "";
+    const data = ct.includes("json") ? await res.json() : null;
+    if (!res.ok || !Array.isArray(data)) throw new Error(data?.ralat || `Pelayan tidak dapat menyimpan (kod ${res.status}).`);
+    setUserLinks(data);
   };
-
+  const saveUserLink = async (link: UserLink) =>
+    hantarPautan("/api/user-links", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(link) });
   const deleteUserLink = async (id: string) => {
-    try {
-      const res = await fetch(`/api/user-links/${id}`, {
-        method: "DELETE",
-      });
-      if (res.ok) {
-        fetchUserLinks();
-      }
-    } catch (error) {
-      console.error("Error deleting user link:", error);
-    }
+    if (!window.confirm("Padam pautan ini?")) return;
+    try { await hantarPautan(`/api/user-links/${encodeURIComponent(id)}`, { method: "DELETE" }); }
+    catch (e: any) { alert(e.message); }
   };
 
   useEffect(() => {
@@ -3672,6 +3655,7 @@ export default function App() {
                    refreshTakwim={fetchTakwim}
                    takwimSumber={takwimSumber}
                    ikonAplikasi={ikonAplikasi}
+                   setTakwimEvents={setTakwimEvents}
                  />
                )}
                {activeTab === "murid" && (

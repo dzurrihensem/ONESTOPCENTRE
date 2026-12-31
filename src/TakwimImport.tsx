@@ -3,7 +3,7 @@ import { Upload, Link as LinkIcon, Loader2, FileText, ExternalLink, RefreshCw, C
 import { bacaFailGrid, muatGrid, failKeBase64, labelFormat, apiUrl } from "./dataSource";
 import { takwimDariGrid, gridTakwimDariPdf, kategoriAcara, type AcaraTakwim, type SumberTakwim } from "./takwim";
 
-const KAT = ["Pengurusan", "Kurikulum", "HEM", "Kokurikulum", "Kesenian", "Umum"];
+const KAT = ["Pengurusan", "Kurikulum", "HEM", "Kokurikulum", "Kesenian", "Cuti", "Umum"];
 const HEADER_TAKWIM = /tarikh|^tkh|^date$/i;
 const fmt = (d: string) => {
   const [y, m, dd] = d.split("-");

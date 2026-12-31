@@ -4,7 +4,7 @@ import { apiUrl } from "./dataSource";
 
 export type Mesej = { id: string; pid: string; nama: string; gambar: string; bidang: string; teks: string; masa: string };
 export type Benang = Mesej & { balasan: Mesej[] };
-export type Sesi = { token: string; guru: { nama: string; gambar: string; bidang: string; pid: string; moderator?: boolean } };
+export type Sesi = { token: string; guru: { nama: string; gambar: string; bidang: string; pid: string; moderator?: boolean; pentadbir?: boolean } };
 
 const KUNCI_SESI = "s1sten-sesi-pesanan";
 export const bacaSesi = (): Sesi | null => {

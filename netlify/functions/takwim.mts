@@ -1,19 +1,22 @@
 // Takwim sekolah: simpan & baca acara (dikongsi semua pengguna) + bahan takwim asal.
 // GET  /api/takwim  -> { events: Acara[], sumber?: { jenis, url, nama, dikemaskini } }
 // POST /api/takwim  -> body: { events, sumber?: {jenis:"pautan", url, nama} | null, fail?: {nama, jenisMime, base64} }
-//                      header: x-admin-password
+//                      header: x-admin-password ATAU x-token-guru (pentadbir: Pengetua / Penolong Kanan / moderator)
+// POST /api/takwim { aksi: "semak" }                 -> { boleh: true, nama }   (semak kebenaran mengubah takwim)
+// POST /api/takwim { aksi: "simpan-acara", acara }   -> tambah / kemas kini satu acara (ikut id)
+// POST /api/takwim { aksi: "padam-acara", id }       -> padam satu acara
 import { getStore } from "@netlify/blobs";
 import type { Config } from "@netlify/functions";
+import { ADMIN_PASSWORD, guruDariToken, isPentadbir } from "../lib/erph.mts";
 
 const CORS = {
   "access-control-allow-origin": "*",
   "access-control-allow-methods": "GET, POST, OPTIONS",
-  "access-control-allow-headers": "content-type, x-admin-password",
+  "access-control-allow-headers": "content-type, x-admin-password, x-token-guru",
   "access-control-expose-headers": "x-nama-fail, content-disposition",
   "access-control-max-age": "86400",
 };
 
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "dzurri";
 const MAX_FAIL = 4 * 1024 * 1024;
 const MAX_ACARA = 5000;
 
@@ -40,13 +43,51 @@ const handler = async (req: Request) => {
     return json(d);
   }
   if (req.method !== "POST") return json({ ralat: "Kaedah tidak dibenarkan" }, 405);
-  if (req.headers.get("x-admin-password") !== ADMIN_PASSWORD) return json({ ralat: "Kata laluan admin tidak sah" }, 401);
-
   let body: any;
   try {
     body = await req.json();
   } catch {
     return json({ ralat: "Data tidak sah" }, 400);
+  }
+
+  // kebenaran: admin (kata laluan) atau pentadbir yang log masuk dengan Login ID eRPH
+  let oleh = "";
+  if (req.headers.get("x-admin-password") === ADMIN_PASSWORD) oleh = "Admin";
+  else if (req.headers.get("x-token-guru")) {
+    const g = await guruDariToken(req.headers.get("x-token-guru") || "");
+    if (!g) return json({ ralat: "Sesi tamat. Sila log masuk semula." }, 401);
+    if (!isPentadbir(g)) return json({ ralat: "Hanya admin dan pentadbir (Pengetua / Penolong Kanan) boleh mengubah takwim." }, 403);
+    oleh = g.nama;
+  }
+  if (!oleh) return json({ ralat: req.headers.get("x-admin-password") ? "Kata laluan admin tidak sah" : "Sila log masuk untuk mengubah takwim." }, 401);
+  if (body?.aksi === "semak") return json({ boleh: true, nama: oleh });
+
+  // ubah satu acara (selamat walaupun beberapa pentadbir mengubah serentak)
+  if (body?.aksi === "simpan-acara" || body?.aksi === "padam-acara") {
+    for (let cubaan = 0; cubaan < 5; cubaan++) {
+      const ada = await store.getWithMetadata("takwim", { type: "json" });
+      const d: any = ada?.data || { events: [] };
+      let events: any[] = Array.isArray(d.events) ? d.events : [];
+      if (body.aksi === "padam-acara") {
+        const id = String(body.id || "");
+        if (!events.some((e) => e.id === id)) return json({ ralat: "Acara tidak dijumpai (mungkin telah dipadam)." }, 404);
+        events = events.filter((e) => e.id !== id);
+      } else {
+        const a = bersihAcara({ ...body.acara, id: body.acara?.id || `tk-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}` });
+        if (!a.title.trim()) return json({ ralat: "Tajuk acara diperlukan." }, 400);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(a.date)) return json({ ralat: "Tarikh tidak sah." }, 400);
+        const i = events.findIndex((e) => e.id === a.id);
+        if (i >= 0) events[i] = a; else events.push(a);
+        if (events.length > MAX_ACARA) return json({ ralat: `Terlalu banyak acara (maks ${MAX_ACARA})` }, 413);
+        events.sort((x, y) => String(x.date).localeCompare(String(y.date)));
+      }
+      const baru = { ...d, events, dikemaskini: new Date().toISOString(), olehTerakhir: oleh };
+      const tulis = ada?.etag
+        ? await store.setJSON("takwim", baru, { onlyIfMatch: ada.etag })
+        : await store.setJSON("takwim", baru, { onlyIfNew: true });
+      if (tulis.modified !== false) return json(baru);
+    }
+    return json({ ralat: "Sistem sibuk, sila cuba lagi." }, 409);
   }
   const lama: any = (await store.get("takwim", { type: "json" })) || {};
   // tanpa "events" (cth. hanya muat naik bahan): kekalkan acara sedia ada
@@ -77,7 +118,7 @@ const handler = async (req: Request) => {
     sumber = { jenis: "pautan", url: String(body.sumber.url).trim(), nama: body.sumber.nama, dikemaskini: new Date().toISOString() };
   }
 
-  const data = { events: body.events.map(bersihAcara), sumber, dikemaskini: new Date().toISOString() };
+  const data = { events: body.events.map(bersihAcara), sumber, dikemaskini: new Date().toISOString(), olehTerakhir: oleh };
   await store.setJSON("takwim", data);
   return json(data);
 };

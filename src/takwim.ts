@@ -165,6 +165,8 @@ export const takwimDariGrid = (gridMentah: string[][], tahunLalai = new Date().g
   if (!kolumKategori.length) {
     return { acara: [], kolum: [], tahun: tahunLalai, ralat: "Tiada kolum aktiviti dijumpai (Pengurusan, Kurikulum, HEM, Kokurikulum, Kesenian atau Aktiviti)." };
   }
+  // kolum CATATAN: hanya cuti (cuti umum, cuti tambahan KPM, cuti penggal/pertengahan) dimasukkan sebagai acara "Cuti"
+  const iCatatan = headers.findIndex((h, idx) => !diguna.has(idx) && h.includes("catatan"));
 
   const acara: AcaraTakwim[] = [];
   const kunci = new Set<string>();
@@ -194,7 +196,27 @@ export const takwimDariGrid = (gridMentah: string[][], tahunLalai = new Date().g
       }
      }
     }
+    // cuti: dari kolum catatan, atau mana-mana sel yang bermula dengan "CUTI ..."
+    const calonCuti = [
+      ...(iCatatan >= 0 ? (r[iCatatan] || "").split(PEMISAH) : []),
+      ...kolumKategori.flatMap(({ idx }) => (r[idx] || "").split(PEMISAH)),
+    ].map((x) => x.trim()).filter((x) => /^cuti\b/i.test(x));
+    for (const mentah of calonCuti) {
+      const isi = mentah.replace(/\s*[–—-]\s*/g, " – ").replace(/\s+/g, " ").trim();
+      for (const d of tarikh) {
+        const k = `${d}|Cuti|${isi.toLowerCase()}`;
+        if (kunci.has(k)) continue;
+        kunci.add(k);
+        acara.push({ id: `tk-${Date.now().toString(36)}-${(n++).toString(36)}`, title: isi, date: d, type: "Cuti", description: "Jabatan: Cuti" });
+      }
+    }
   });
+  // buang salinan cuti yang sama dalam kolum kategori (sudah dimasukkan sebagai "Cuti")
+  const tarikhCuti = new Set(acara.filter((e) => e.description === "Jabatan: Cuti").map((e) => `${e.date}|${e.title.toLowerCase()}`));
+  for (let i = acara.length - 1; i >= 0; i--) {
+    const e = acara[i];
+    if (e.description !== "Jabatan: Cuti" && /^cuti\b/i.test(e.title) && tarikhCuti.has(`${e.date}|${e.title.replace(/\s*[–—-]\s*/g, " – ").replace(/\s+/g, " ").trim().toLowerCase()}`)) acara.splice(i, 1);
+  }
   acara.sort((a, b) => a.date.localeCompare(b.date));
   return { acara, kolum: kolumKategori.map((k) => k.kat.label), tahun: tahunLalai, ralat: acara.length ? "" : "Tiada acara dengan tarikh yang sah dijumpai." };
 };
@@ -229,6 +251,20 @@ export const simpanTakwimPelayan = async (
   }
   const d = await r.json();
   if (!r.ok) throw new Error(d.ralat || `Ralat ${r.status}`);
+  return d;
+};
+
+// ---------- Ubah takwim terus dari kalendar (admin / pentadbir) ----------
+export type AuthTakwim = { jenis: "guru"; token: string; nama: string } | { jenis: "admin"; kataLaluan: string; nama: string };
+export const KATEGORI_EDIT = ["Pengurusan", "Kurikulum", "HEM", "Kokurikulum", "Kesenian", "Cuti", "Umum"];
+export const ubahTakwim = async (auth: AuthTakwim, body: object): Promise<any> => {
+  const r = await fetch(apiUrl("/api/takwim"), {
+    method: "POST",
+    headers: { "content-type": "application/json", ...(auth.jenis === "admin" ? { "x-admin-password": auth.kataLaluan } : { "x-token-guru": auth.token }) },
+    body: JSON.stringify(body),
+  });
+  const d = (r.headers.get("content-type") || "").includes("json") ? await r.json() : {};
+  if (!r.ok) { const e: any = new Error(d.ralat || `Ralat ${r.status}`); e.status = r.status; throw e; }
   return d;
 };
 
@@ -310,7 +346,8 @@ export const gridTakwimDariPdf = (pages: ItemPdf[][], tahunLalai = new Date().ge
       const blok: ItemPdf[][] = [];
       it.forEach((i) => {
         const akhir = blok[blok.length - 1];
-        if (akhir && akhir[akhir.length - 1].y - i.y <= hadRapat) akhir.push(i);
+        // baris yang bermula dengan "CUTI" ialah sel baharu (sel cuti berturut-turut sering rapat)
+        if (akhir && akhir[akhir.length - 1].y - i.y <= hadRapat && !/^CUTI\b/.test(i.s.trim())) akhir.push(i);
         else blok.push([i]);
       });
       blok.forEach((b) => {
