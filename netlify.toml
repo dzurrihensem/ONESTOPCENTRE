@@ -17,3 +17,5 @@
   for = "/manifest.json"
   [headers.values]
     Cache-Control = "no-cache"
+
+# deploy: 2026-12-31
