@@ -15,7 +15,7 @@ const set = (k: Partial<Keadaan>) => { keadaan = { ...keadaan, ...k }; pendengar
 const guna = () => useSyncExternalStore((f) => { pendengar.add(f); return () => pendengar.delete(f); }, () => keadaan);
 
 const muat = async () => {
-  try { set({ senarai: (await apiPesanan()).pesanan, ralat: "", memuat: false }); }
+  try { const d = await apiPesanan(); set({ senarai: Array.isArray(d?.pesanan) ? d.pesanan : [], ralat: "", memuat: false }); }
   catch (e: any) { set({ ralat: e.message, memuat: false }); }
 };
 let mula = false;

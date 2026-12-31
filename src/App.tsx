@@ -66,6 +66,8 @@ import {
   Copy,
   Check,
   MessagesSquare,
+  Pencil,
+  ChevronDown,
 } from "lucide-react";
 
 // --- Helpers ---
@@ -756,232 +758,133 @@ const SenaraiPautan = ({
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
   };
 
+  const [carian, setCarian] = useState("");
+  const [tapis, setTapis] = useState<string>("Semua");
+  const [kembang, setKembang] = useState<string | null>(null);
+  const bukaBorang = (link?: UserLink) => {
+    setRalatSimpan("");
+    if (link) { setEditingLink(link); setFormData(link); }
+    else { setEditingLink(null); setFormData({ title: "", url: "", instructions: "", bidang: tapis !== "Semua" ? (tapis as any) : "Pentadbiran" }); }
+    setShowForm(true);
+  };
+  const q = carian.trim().toLowerCase();
+  const dipapar = links
+    .filter((l) => tapis === "Semua" || l.bidang === tapis)
+    .filter((l) => !q || `${l.title} ${l.instructions} ${l.url}`.toLowerCase().includes(q))
+    .sort((a, b) => categories.indexOf(a.bidang) - categories.indexOf(b.bidang) || a.title.localeCompare(b.title));
+  const domain = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return u; } };
+  const WARNA: Record<string, string> = {
+    Pentadbiran: "bg-slate-100 text-slate-600", Kurikulum: "bg-indigo-50 text-indigo-600", HEM: "bg-emerald-50 text-emerald-700",
+    Kokurikulum: "bg-amber-50 text-amber-700", Kesenian: "bg-pink-50 text-pink-600",
+  };
+
   return (
-    <div className="space-y-8">
-      <div className="flex justify-between items-center">
-        <h2 className="text-2xl font-bold text-gray-800 flex items-center gap-3">
-          <div className="p-2 neu-icon-wrapper rounded-xl text-indigo-500">
-            <ClipboardList size={20} />
-          </div>
-          Senarai Pautan/Link
+    <div className="space-y-4">
+      {/* kepala padat: tajuk + carian + tambah */}
+      <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+        <h2 className="text-lg sm:text-xl font-bold text-gray-800 flex items-center gap-2 mr-auto">
+          <span className="p-1.5 neu-icon-wrapper rounded-lg text-indigo-500"><Link size={16} /></span>
+          Senarai Pautan
+          <span className="text-xs font-bold text-slate-400">{links.length}</span>
         </h2>
-        <button
-          onClick={() => {
-            setEditingLink(null);
-            setFormData({
-              title: "",
-              url: "",
-              instructions: "",
-              bidang: "Pentadbiran",
-            });
-            setShowForm(true);
-          }}
-          className="flex items-center gap-2 px-6 py-3 neu-icon-wrapper text-indigo-600 rounded-xl font-bold transition-all hover:scale-105 active:scale-95"
-        >
-          <Plus size={20} /> Tambah Pautan
+        <div className="relative order-3 sm:order-none w-full sm:w-56">
+          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 z-10 pointer-events-none" />
+          <input value={carian} onChange={(e) => setCarian(e.target.value)} placeholder="Cari pautan..." style={{ paddingLeft: 32 }}
+            className="w-full pr-3 py-2 neu-input text-sm text-gray-800" />
+        </div>
+        <button onClick={() => bukaBorang()}
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-bold shadow-sm">
+          <Plus size={16} /> Tambah
         </button>
       </div>
 
-      {showForm && (
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="neu-glass p-8"
-        >
-          <h3 className="text-lg font-bold mb-6 text-gray-800">
-            {editingLink ? "Edit Pautan" : "Tambah Pautan Baru"}
-          </h3>
-          <form onSubmit={handleSubmit} className="space-y-6">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div className="space-y-2">
-                <label className="text-xs font-bold text-gray-500 uppercase tracking-widest px-1">
-                  Tajuk
-                </label>
-                <input
-                  type="text"
-                  value={formData.title}
-                  onChange={(e) =>
-                    setFormData({ ...formData, title: e.target.value })
-                  }
-                  placeholder="Contoh: Pengisian Google Form..."
-                  className="w-full px-5 py-3 neu-input text-gray-800 font-medium"
-                  required
-                />
-              </div>
-              <div className="space-y-2">
-                <label className="text-xs font-bold text-gray-500 uppercase tracking-widest px-1">
-                  Pautan/Link
-                </label>
-                <input
-                  type="text"
-                  inputMode="url"
-                  autoCapitalize="none"
-                  autoCorrect="off"
-                  value={formData.url}
-                  onChange={(e) =>
-                    setFormData({ ...formData, url: e.target.value })
-                  }
-                  placeholder="https://..."
-                  className="w-full px-5 py-3 neu-input text-gray-800 font-medium"
-                  required
-                />
-              </div>
-              <div className="space-y-2 md:col-span-2">
-                <label className="text-xs font-bold text-gray-500 uppercase tracking-widest px-1">
-                  Arahan
-                </label>
-                <textarea
-                  value={formData.instructions}
-                  onChange={(e) =>
-                    setFormData({ ...formData, instructions: e.target.value })
-                  }
-                  placeholder="Masukkan arahan atau nota di sini..."
-                  className="w-full px-5 py-3 neu-input text-gray-800 font-medium min-h-[100px]"
-                />
-              </div>
-              <div className="space-y-2">
-                <label className="text-xs font-bold text-gray-500 uppercase tracking-widest px-1">
-                  Bidang
-                </label>
-                <select
-                  value={formData.bidang}
-                  onChange={(e) =>
-                    setFormData({
-                      ...formData,
-                      bidang: e.target.value as any,
-                    })
-                  }
-                  className="w-full px-5 py-3 neu-input text-gray-800 font-medium bg-transparent"
-                >
-                  {categories.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-            {ralatSimpan && <p className="text-sm font-semibold text-red-600">{ralatSimpan}</p>}
-            <div className="flex justify-end gap-4 pt-4">
-              <button
-                type="button"
-                onClick={() => { setShowForm(false); setRalatSimpan(""); }}
-                className="px-6 py-3 neu-button text-gray-500 font-bold"
-              >
-                Batal
-              </button>
-              <button
-                type="submit"
-                disabled={menyimpan}
-                className="px-8 py-3 neu-icon-wrapper text-indigo-600 rounded-xl font-bold disabled:opacity-50"
-              >
-                {menyimpan ? "Menyimpan..." : "Simpan"}
-              </button>
-            </div>
-          </form>
-        </motion.div>
-      )}
-
-      <div className="space-y-10">
-        {categories.map((cat) => {
-          const filteredLinks = links.filter((l) => l.bidang === cat);
-          if (filteredLinks.length === 0) return null;
-
+      {/* tapis bidang */}
+      <div className="flex gap-1.5 overflow-x-auto custom-scrollbar pb-1">
+        {["Semua", ...categories].map((c) => {
+          const n = c === "Semua" ? links.length : links.filter((l) => l.bidang === c).length;
+          if (c !== "Semua" && !n) return null;
           return (
-            <div key={cat} className="space-y-4">
-              <h3 className="text-lg font-bold text-indigo-600 px-2 flex items-center gap-2">
-                <div className="w-2 h-2 rounded-full bg-indigo-500"></div>
-                {cat}
-              </h3>
-              <div className="neu-glass overflow-hidden">
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="border-b border-white/40">
-                        <th className="p-5 font-bold text-gray-500 uppercase tracking-wider text-xs">
-                          Tajuk & Arahan
-                        </th>
-                        <th className="p-5 font-bold text-gray-500 uppercase tracking-wider text-xs">
-                          Pautan
-                        </th>
-                        <th className="p-5 font-bold text-gray-500 uppercase tracking-wider text-xs text-right">
-                          Tindakan
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filteredLinks.map((link) => (
-                        <tr
-                          key={link.id}
-                          className="border-b border-white/20 hover:bg-white/30 transition-colors"
-                        >
-                          <td className="p-5 max-w-md">
-                            <div className="space-y-1">
-                              <p className="font-bold text-gray-800">
-                                {link.title}
-                              </p>
-                              <p className="text-xs text-gray-500 leading-relaxed">
-                                {link.instructions}
-                              </p>
-                            </div>
-                          </td>
-                          <td className="p-5">
-                            <a
-                              href={link.url}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="text-indigo-600 hover:underline text-sm font-medium flex items-center gap-1"
-                            >
-                              Buka Pautan <ExternalLink size={14} />
-                            </a>
-                          </td>
-                          <td className="p-5 text-right">
-                            <div className="flex items-center justify-end gap-3">
-                              <button
-                                onClick={() => handleShare(link)}
-                                className="p-2 text-green-500 hover:text-green-700 neu-button"
-                                title="Kongsi ke WhatsApp"
-                              >
-                                <Share2 size={16} />
-                              </button>
-                              <button
-                                onClick={() => handleEdit(link)}
-                                className="p-2 text-indigo-500 hover:text-indigo-700 neu-button"
-                                title="Edit"
-                              >
-                                <Plus size={16} className="rotate-45" />
-                              </button>
-                              <button
-                                onClick={() => onDelete(link.id)}
-                                className="p-2 text-red-500 hover:text-red-700 neu-button"
-                                title="Padam"
-                              >
-                                <Trash2 size={16} />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
+            <button key={c} onClick={() => setTapis(c)}
+              className={`px-3 py-1 rounded-full text-[11px] font-bold whitespace-nowrap transition-colors ${tapis === c ? "bg-indigo-600 text-white" : "bg-white text-slate-600 border border-slate-200 hover:border-indigo-300"}`}>
+              {c} <span className="opacity-70">{n}</span>
+            </button>
           );
         })}
-        {links.length === 0 && (
-          <div className="p-16 text-center neu-glass">
-            <div className="flex justify-center mb-4">
-              <div className="p-4 neu-icon-wrapper text-gray-300 rounded-2xl">
-                <ClipboardList size={48} />
-              </div>
-            </div>
-            <p className="text-gray-500 font-medium">
-              Tiada pautan disenaraikan. Sila tambah pautan baru.
-            </p>
-          </div>
-        )}
       </div>
+
+      {/* senarai padat: satu baris setiap pautan */}
+      {dipapar.length > 0 && (
+        <div className="neu-glass !p-1.5 divide-y divide-slate-100">
+          {dipapar.map((link) => {
+            const buka = kembang === link.id;
+            return (
+              <div key={link.id} className="group">
+                <div className="flex items-center gap-2 sm:gap-3 px-2 py-2 rounded-xl hover:bg-white/60">
+                  <img src={`https://www.google.com/s2/favicons?sz=32&domain=${domain(link.url)}`} alt="" loading="lazy"
+                    onError={(e) => ((e.currentTarget as HTMLImageElement).style.visibility = "hidden")}
+                    className="w-5 h-5 rounded shrink-0" />
+                  <a href={link.url} target="_blank" rel="noreferrer" className="min-w-0 flex-1">
+                    <span className="block text-sm font-semibold text-gray-800 truncate group-hover:text-indigo-700">{link.title}</span>
+                    <span className="block text-[11px] text-slate-400 truncate">{link.instructions?.trim() ? link.instructions.replace(/\s+/g, " ") : domain(link.url)}</span>
+                  </a>
+                  {tapis === "Semua" && (
+                    <span className={`hidden sm:inline-block shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold ${WARNA[link.bidang] || WARNA.Pentadbiran}`}>{link.bidang}</span>
+                  )}
+                  <div className="flex items-center shrink-0 text-slate-400">
+                    {link.instructions?.trim() && (
+                      <button onClick={() => setKembang(buka ? null : link.id)} className="p-1.5 rounded-lg hover:bg-slate-100 hover:text-slate-700" title="Arahan">
+                        <ChevronDown size={15} className={`transition-transform ${buka ? "rotate-180" : ""}`} />
+                      </button>
+                    )}
+                    <button onClick={() => handleShare(link)} className="p-1.5 rounded-lg hover:bg-green-50 hover:text-green-600" title="Kongsi ke WhatsApp"><Share2 size={14} /></button>
+                    <button onClick={() => bukaBorang(link)} className="p-1.5 rounded-lg hover:bg-indigo-50 hover:text-indigo-600" title="Edit"><Pencil size={14} /></button>
+                    <button onClick={() => onDelete(link.id)} className="p-1.5 rounded-lg hover:bg-red-50 hover:text-red-600" title="Padam"><Trash2 size={14} /></button>
+                  </div>
+                </div>
+                {buka && (
+                  <p className="mx-2 mb-2 ml-9 sm:ml-10 px-3 py-2 rounded-lg bg-slate-50 text-xs text-slate-600 whitespace-pre-wrap leading-relaxed">{link.instructions}</p>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {dipapar.length === 0 && (
+        <div className="py-10 text-center neu-glass text-sm text-slate-500">
+          {links.length ? "Tiada pautan sepadan." : "Tiada pautan lagi. Tekan Tambah untuk mula."}
+        </div>
+      )}
+
+      {/* borang tambah / edit (dialog, tidak menolak senarai ke bawah) */}
+      {showForm && (
+        <div className="fixed inset-0 z-[120] bg-slate-900/40 backdrop-blur-[2px] flex items-end sm:items-center justify-center sm:p-5" onClick={() => !menyimpan && setShowForm(false)}>
+          <form onClick={(e) => e.stopPropagation()} onSubmit={handleSubmit}
+            className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl p-5 space-y-3 pb-[max(20px,env(safe-area-inset-bottom))]">
+            <div className="flex items-center">
+              <p className="font-black text-slate-800 flex-1">{editingLink ? "Edit Pautan" : "Tambah Pautan"}</p>
+              <button type="button" onClick={() => setShowForm(false)} className="p-1 text-slate-400 hover:text-slate-700"><X size={18} /></button>
+            </div>
+            <input autoFocus required value={formData.title} onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+              placeholder="Tajuk (cth. Borang Kehadiran Mesyuarat)" className="w-full px-3.5 py-2.5 bg-slate-100 rounded-xl text-sm outline-none focus:ring-2 focus:ring-indigo-300" />
+            <input required value={formData.url} onChange={(e) => setFormData({ ...formData, url: e.target.value })}
+              type="text" inputMode="url" autoCapitalize="none" autoCorrect="off" placeholder="Pautan (https://...)"
+              className="w-full px-3.5 py-2.5 bg-slate-100 rounded-xl text-sm outline-none focus:ring-2 focus:ring-indigo-300" />
+            <textarea value={formData.instructions} onChange={(e) => setFormData({ ...formData, instructions: e.target.value })} rows={2}
+              placeholder="Arahan / nota (pilihan)" className="w-full px-3.5 py-2.5 bg-slate-100 rounded-xl text-sm outline-none focus:ring-2 focus:ring-indigo-300 resize-none" />
+            <div className="flex flex-wrap gap-1.5">
+              {categories.map((c) => (
+                <button type="button" key={c} onClick={() => setFormData({ ...formData, bidang: c })}
+                  className={`px-3 py-1 rounded-full text-[11px] font-bold ${formData.bidang === c ? "bg-indigo-600 text-white" : "bg-slate-100 text-slate-600"}`}>{c}</button>
+              ))}
+            </div>
+            {ralatSimpan && <p className="text-xs font-semibold text-red-600">{ralatSimpan}</p>}
+            <button type="submit" disabled={menyimpan}
+              className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm disabled:opacity-50">
+              {menyimpan ? "Menyimpan..." : "Simpan"}
+            </button>
+          </form>
+        </div>
+      )}
     </div>
   );
 };
