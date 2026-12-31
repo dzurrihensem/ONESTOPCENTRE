@@ -15,6 +15,13 @@ export type Jadual = { headers: string[]; rows: Record<string, string>[]; format
 // Pelayan data S1STEN kini di Vercel (fungsi /api/*) dengan storan Firebase Firestore.
 // Panggilan /api/* dihantar ke pelayan laman itu sendiri. Salinan lama di Netlify juga dihalakan ke Vercel.
 export const API_UTAMA = "https://onestopcentre.vercel.app";
+/** fetch ke pelayan S1STEN dengan mesej yang jelas bila sambungan gagal (Safari: "Load failed") */
+export const fetchApi = async (path: string, init?: RequestInit) => {
+  try { return await fetch(apiUrl(path), init); }
+  catch {
+    throw new Error("Tidak dapat menghubungi pelayan S1STEN. Pastikan internet ada, kemudian tutup dan buka semula S1STEN (onestopcentre.vercel.app) untuk mendapatkan versi terkini.");
+  }
+};
 export const apiUrl = (path: string) => {
   if (!path.startsWith("/api/")) return path;
   const h = typeof location !== "undefined" ? location.hostname : "";

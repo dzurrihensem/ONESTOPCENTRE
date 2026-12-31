@@ -222,7 +222,7 @@ export const takwimDariGrid = (gridMentah: string[][], tahunLalai = new Date().g
 };
 
 // ---------- API ----------
-import { apiUrl } from "./dataSource";
+import { apiUrl, fetchApi } from "./dataSource";
 export const ambilTakwim = async (): Promise<{ events: AcaraTakwim[]; sumber?: SumberTakwim } | null> => {
   try {
     const r = await fetch(apiUrl(`/api/takwim?t=${Date.now()}`));
@@ -239,7 +239,7 @@ export const simpanTakwimPelayan = async (
   kataLaluan: string,
   body: { events?: AcaraTakwim[]; sumber?: { jenis: "pautan"; url: string; nama?: string } | null; fail?: { nama: string; jenisMime: string; base64: string } },
 ): Promise<{ events: AcaraTakwim[]; sumber?: SumberTakwim }> => {
-  const r = await fetch(apiUrl("/api/takwim"), {
+  const r = await fetchApi("/api/takwim", {
     method: "POST",
     headers: { "content-type": "application/json", "x-admin-password": kataLaluan },
     body: JSON.stringify(body),
@@ -258,7 +258,7 @@ export const simpanTakwimPelayan = async (
 export type AuthTakwim = { jenis: "guru"; token: string; nama: string } | { jenis: "admin"; kataLaluan: string; nama: string };
 export const KATEGORI_EDIT = ["Pengurusan", "Kurikulum", "HEM", "Kokurikulum", "Kesenian", "Cuti", "Umum"];
 export const ubahTakwim = async (auth: AuthTakwim, body: object): Promise<any> => {
-  const r = await fetch(apiUrl("/api/takwim"), {
+  const r = await fetchApi("/api/takwim", {
     method: "POST",
     headers: { "content-type": "application/json", ...(auth.jenis === "admin" ? { "x-admin-password": auth.kataLaluan } : { "x-token-guru": auth.token }) },
     body: JSON.stringify(body),

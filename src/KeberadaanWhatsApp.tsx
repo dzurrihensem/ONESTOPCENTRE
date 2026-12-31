@@ -1,7 +1,7 @@
 // Keberadaan dari group WhatsApp: tampal / kongsi / screenshot -> semak -> simpan; dan jana mesej untuk group.
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { MessageCircle, ClipboardPaste, Copy, Check, X, Loader2, LogIn, ImageUp, Trash2, AlertTriangle, CheckCircle2, Users, Plus, CalendarDays } from "lucide-react";
-import { apiUrl } from "./dataSource";
+import { apiUrl, fetchApi } from "./dataSource";
 import { apiPesanan, bacaSesi } from "./RuangPesanan";
 import { tetapkanSesi } from "./ChatPesanan";
 import {
@@ -14,13 +14,13 @@ type TiadaBorang = { name: string; reason: string; duration: string; bidang?: st
 
 export const ambilKeberadaanWA = async (): Promise<DataKeberadaan | null> => {
   try {
-    const r = await fetch(apiUrl("/api/keberadaan"), { cache: "no-store" });
+    const r = await fetchApi("/api/keberadaan", { cache: "no-store" });
     if (!r.ok || !(r.headers.get("content-type") || "").includes("json")) return null;
     return await r.json();
   } catch { return null; }
 };
 const api = async (auth: Auth | { jenis: "guru"; token: string } | { jenis: "admin"; kataLaluan: string }, body: object) => {
-  const r = await fetch(apiUrl("/api/keberadaan"), {
+  const r = await fetchApi("/api/keberadaan", {
     method: "POST",
     headers: { "content-type": "application/json", ...(auth.jenis === "admin" ? { "x-admin-password": auth.kataLaluan } : { "x-token-guru": auth.token }) },
     body: JSON.stringify(body),

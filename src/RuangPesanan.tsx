@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { MessagesSquare, Send, LogIn, LogOut, Reply, Trash2, Loader2, RefreshCw, User, X, ChevronLeft, ChevronRight } from "lucide-react";
-import { apiUrl } from "./dataSource";
+import { apiUrl, fetchApi } from "./dataSource";
 
 export type Mesej = { id: string; pid: string; nama: string; gambar: string; bidang: string; teks: string; masa: string };
 export type Benang = Mesej & { balasan: Mesej[] };
@@ -15,7 +15,7 @@ export const simpanSesi = (s: Sesi | null) => {
 };
 
 export const apiPesanan = async (body?: object, kataLaluanAdmin?: string) => {
-  const r = await fetch(apiUrl("/api/pesanan"), body ? {
+  const r = await fetchApi("/api/pesanan", body ? {
     method: "POST",
     headers: { "content-type": "application/json", ...(kataLaluanAdmin ? { "x-admin-password": kataLaluanAdmin } : {}) },
     body: JSON.stringify(body),
