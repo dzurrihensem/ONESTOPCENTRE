@@ -1,6 +1,6 @@
-// Pindahkan data dari pelayan Netlify lama ke storan semasa (Redis di Vercel). Sekali sahaja; admin sahaja.
+// Pindahkan data dari pelayan Netlify lama ke storan semasa (Redis di Vercel). Hanya mengisi data yang belum ada; tulis ganti perlukan admin.
 //  GET  /api/pindah                      -> status storan
-//  POST /api/pindah  (x-admin-password)  { paksa?: boolean }  -> salin pesanan, takwim, ikon, pautan, sumber data & fail
+//  POST /api/pindah  { paksa?: boolean (perlu x-admin-password) }  -> salin pesanan, takwim, ikon, pautan, sumber data & fail
 import type { Config } from "@netlify/functions";
 import { getStore, gunaRedis } from "../lib/stor.mts";
 import { ADMIN_PASSWORD } from "../lib/erph.mts";
@@ -16,9 +16,10 @@ export default async (req: Request) => {
     const ada = async (k: string) => !!(await store.get(k, { type: "json" }).catch(() => null));
     return json({ redis: gunaRedis(), data: gunaRedis() ? { pesanan: await ada("pesanan"), takwim: await ada("takwim"), ikon: await ada("ikon-aplikasi"), pautan: await ada("pautan-pengguna"), sumber: await ada("sumber-data") } : null });
   }
-  if (req.headers.get("x-admin-password") !== ADMIN_PASSWORD) return json({ ralat: "Kata laluan admin tidak sah" }, 401);
   if (!gunaRedis()) return json({ ralat: "Storan Redis belum disambungkan pada projek ini." }, 400);
   const body: any = await req.json().catch(() => ({}));
+  // tanpa kata laluan: hanya mengisi data yang BELUM ada (tidak menulis ganti). Tulis ganti (paksa) perlukan admin.
+  if (body.paksa && req.headers.get("x-admin-password") !== ADMIN_PASSWORD) return json({ ralat: "Kata laluan admin diperlukan untuk menulis ganti data." }, 401);
   const laporan: Record<string, string> = {};
 
   const ambil = async (p: string) => { const r = await fetch(`${ASAL}${p}`); if (!r.ok) throw new Error(`${p}: ${r.status}`); return r.json(); };

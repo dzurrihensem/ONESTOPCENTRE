@@ -98,9 +98,9 @@ var pindah_default = async (req) => {
     const ada = async (k) => !!await store.get(k, { type: "json" }).catch(() => null);
     return json({ redis: gunaRedis(), data: gunaRedis() ? { pesanan: await ada("pesanan"), takwim: await ada("takwim"), ikon: await ada("ikon-aplikasi"), pautan: await ada("pautan-pengguna"), sumber: await ada("sumber-data") } : null });
   }
-  if (req.headers.get("x-admin-password") !== ADMIN_PASSWORD) return json({ ralat: "Kata laluan admin tidak sah" }, 401);
   if (!gunaRedis()) return json({ ralat: "Storan Redis belum disambungkan pada projek ini." }, 400);
   const body = await req.json().catch(() => ({}));
+  if (body.paksa && req.headers.get("x-admin-password") !== ADMIN_PASSWORD) return json({ ralat: "Kata laluan admin diperlukan untuk menulis ganti data." }, 401);
   const laporan = {};
   const ambil = async (p) => {
     const r = await fetch(`${ASAL}${p}`);
