@@ -1,8 +1,8 @@
-// Pindahkan data dari pelayan Netlify lama ke storan semasa (Redis di Vercel). Hanya mengisi data yang belum ada; tulis ganti perlukan admin.
+// Pindahkan data dari pelayan Netlify lama ke storan semasa (Firebase / Redis di Vercel). Hanya mengisi data yang belum ada; tulis ganti perlukan admin.
 //  GET  /api/pindah                      -> status storan
 //  POST /api/pindah  { paksa?: boolean (perlu x-admin-password) }  -> salin pesanan, takwim, ikon, pautan, sumber data & fail
 import type { Config } from "@netlify/functions";
-import { getStore, gunaRedis } from "../lib/stor.mts";
+import { getStore, jenisStor } from "../lib/stor.mts";
 import { ADMIN_PASSWORD } from "../lib/erph.mts";
 
 const ASAL = process.env.PELAYAN_LAMA || "https://sistendz.netlify.app";
@@ -14,9 +14,10 @@ export default async (req: Request) => {
   const store = getStore({ name: "s1sten", consistency: "strong" });
   if (req.method === "GET") {
     const ada = async (k: string) => !!(await store.get(k, { type: "json" }).catch(() => null));
-    return json({ redis: gunaRedis(), data: gunaRedis() ? { pesanan: await ada("pesanan"), takwim: await ada("takwim"), ikon: await ada("ikon-aplikasi"), pautan: await ada("pautan-pengguna"), sumber: await ada("sumber-data") } : null });
+    const luar = jenisStor() !== "netlify";
+    return json({ stor: jenisStor(), data: luar ? { pesanan: await ada("pesanan"), takwim: await ada("takwim"), ikon: await ada("ikon-aplikasi"), pautan: await ada("pautan-pengguna"), sumber: await ada("sumber-data") } : null });
   }
-  if (!gunaRedis()) return json({ ralat: "Storan Redis belum disambungkan pada projek ini." }, 400);
+  if (jenisStor() === "netlify") return json({ ralat: "Storan (Firebase) belum disambungkan pada projek ini." }, 400);
   const body: any = await req.json().catch(() => ({}));
   // tanpa kata laluan: hanya mengisi data yang BELUM ada (tidak menulis ganti). Tulis ganti (paksa) perlukan admin.
   if (body.paksa && req.headers.get("x-admin-password") !== ADMIN_PASSWORD) return json({ ralat: "Kata laluan admin diperlukan untuk menulis ganti data." }, 401);
