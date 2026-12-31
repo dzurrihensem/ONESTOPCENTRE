@@ -156,7 +156,7 @@ const bahagianDari = (baris: string): { jenis?: JenisKeberadaan; kategori?: "GUR
   return null;
 };
 
-export const huraiWhatsApp = (teksMentah: string, guru: GuruRingkas[], alias: Record<string, string> = {}, tarikhLalai = hariIniISO()) => {
+export const huraiWhatsApp = (teksMentah: string, guru: GuruRingkas[], alias: Record<string, string> = {}, tarikhLalai = hariIniISO(), hariIni = hariIniISO()) => {
   // buang aksara tersembunyi yang disisipkan WhatsApp (cth. U+2060 di depan nama dalam senarai)
   let teks = teksMentah.replace(/\r/g, "").replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g, "");
   // Salinan beberapa mesej: "[7:13 AM, 17/11/2026] Nama: ..." -> ambil mesej TERAKHIR yang ada senarai bernombor
@@ -220,8 +220,9 @@ export const huraiWhatsApp = (teksMentah: string, guru: GuruRingkas[], alias: Re
       kategori,
       jenis,
       sebab: sebab.charAt(0).toUpperCase() + sebab.slice(1),
-      tarikhMula: tk.mula || tarikh,
-      tarikhTamat: tk.tamat || tk.mula || tarikh,
+      // Mohon keluar & lewat sentiasa bagi HARI INI (kecuali tarikh ditulis pada baris itu)
+      tarikhMula: tk.mula || (jenis === "Tiada" ? tarikh : hariIni),
+      tarikhTamat: tk.tamat || tk.mula || (jenis === "Tiada" ? tarikh : hariIni),
       masa: ms.masa,
     };
   });
@@ -236,10 +237,10 @@ export const sumberSenarai = (d: DataKeberadaan | null, tarikh: string): string 
 export const rekodPadaTarikh = (d: DataKeberadaan | null, tarikh: string): RekodWA[] => {
   if (!d) return [];
   if (d.hari[tarikh]) return d.hari[tarikh].rekod.filter((r) => r.tarikhMula <= tarikh && r.tarikhTamat >= tarikh);
-  // tiada senarai untuk hari ini: guna senarai terkini sebelum ini, hanya rekod yang julatnya merangkumi hari ini
+  // tiada senarai untuk hari ini: guna senarai terkini sebelum ini, rekod yang tarikh/julatnya merangkumi hari ini
   const lepas = Object.keys(d.hari).filter((k) => k < tarikh).sort().pop();
   if (!lepas) return [];
-  return d.hari[lepas].rekod.filter((r) => r.tarikhMula <= tarikh && r.tarikhTamat >= tarikh && r.tarikhTamat > r.tarikhMula);
+  return d.hari[lepas].rekod.filter((r) => r.tarikhMula <= tarikh && r.tarikhTamat >= tarikh);
 };
 
 // ---------- jana mesej WhatsApp (format group) ----------

@@ -237,7 +237,7 @@ export const KeberadaanWhatsApp = ({ guru, data, onBerubah, tiadaBorang = [], te
       )}
       {dariTarikh && dariTarikh !== tarikh && (
         <p className="text-[11px] text-amber-700 -mt-2">
-          Belum ada senarai untuk {fmt(tarikh)}. Dipaparkan rekod berjulat dari senarai <button onClick={() => setTarikh(dariTarikh)} className="underline font-bold">{fmt(dariTarikh)}</button>.
+          Belum ada senarai untuk {fmt(tarikh)}. Dipaparkan rekod yang masih berkuat kuasa dari senarai <button onClick={() => setTarikh(dariTarikh)} className="underline font-bold">{fmt(dariTarikh)}</button>.
         </p>
       )}
       {(auth || snapshot) && (
@@ -305,7 +305,7 @@ export const KeberadaanWhatsApp = ({ guru, data, onBerubah, tiadaBorang = [], te
                     <AlertTriangle size={14} className="shrink-0" />
                     <span className="flex-1 min-w-[200px]">
                       {import_.tarikhMesej ? <>Tarikh dalam mesej ialah <b>{fmt(import_.tarikh)}</b>, bukan hari ini.</> : <>Senarai akan disimpan bagi <b>{fmt(import_.tarikh)}</b>, bukan hari ini.</>}
-                      {" "}Rekod keluar & lewat hanya dikira pada tarikh itu.
+                      {" "}Mohon keluar & lewat tetap dicatat bagi hari ini.
                     </span>
                     <button onClick={() => {
                       const hi = hariIniISO(), lama = import_.tarikh;
