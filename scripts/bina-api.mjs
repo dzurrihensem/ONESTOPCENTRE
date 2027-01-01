@@ -18,6 +18,7 @@ const SENARAI = [
   ["sumber-data", "api/sumber-data.mjs"],
   ["takwim", "api/takwim.mjs"],
   ["pindah", "api/pindah.mjs"],
+  ["pdpc", "api/pdpc.mjs"],
 ];
 rmSync(path.join(akar, "api"), { recursive: true, force: true });
 for (const [nama, keluar, param] of SENARAI) {

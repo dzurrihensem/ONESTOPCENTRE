@@ -10,6 +10,7 @@ import { RuangPesanan } from "./RuangPesanan";
 import { PesananTerkini, ChatTerapung } from "./ChatPesanan";
 import { KeberadaanWhatsApp, ambilKeberadaanWA, keTiadaHadir } from "./KeberadaanWhatsApp";
 import { RingkasanKeberadaan } from "./RingkasanKeberadaan";
+import { UrusAplikasiPdpc, ambilAplikasiPdpc, type AplikasiPdpc } from "./AplikasiPdpc";
 import { rekodPadaTarikh, type DataKeberadaan } from "./keberadaanWA";
 import { UrusIkonAplikasi } from "./UrusIkonAplikasi";
 import { ambilIkon, ikonSimpanan, type PetaIkon } from "./ikonAplikasi";
@@ -1354,6 +1355,7 @@ const Dashboard = ({
   takwimSumber,
   ikonAplikasi = {},
   setTakwimEvents,
+  aplikasiPdpc = [],
 }: {
   links: WebLink[];
   isLoadingLinks: boolean;
@@ -1369,6 +1371,7 @@ const Dashboard = ({
   takwimSumber?: SumberTakwim;
   ikonAplikasi?: PetaIkon;
   setTakwimEvents?: (e: TakwimEvent[]) => void;
+  aplikasiPdpc?: AplikasiPdpc[];
 }) => {
   const [showAttendanceModal, setShowAttendanceModal] = useState(false);
   const [kategoriTakwim, setKategoriTakwim] = useState("Semua");
@@ -1497,6 +1500,23 @@ const Dashboard = ({
             )}
           </>
         )}
+
+        {/* Aplikasi PdPC secara digital (dibina guru untuk murid; diurus di Admin) */}
+        <div className="pt-2">
+          {aplikasiPdpc.length ? (
+            <AplikasiCarousel tajuk="Aplikasi PdPC secara digital" IkonTajuk={GraduationCap} warnaIkon="text-fuchsia-500"
+              links={aplikasiPdpc.map((a) => ({ id: a.id, title: a.nama, url: a.url, iconUrl: a.ikon }))}
+              ikon={{}} onOpenApp={onOpenApp} gambar={(u) => u} />
+          ) : (
+            <div className="space-y-3">
+              <h2 className="text-xl sm:text-2xl font-bold text-slate-800 flex items-center gap-3">
+                <div className="p-2 neu-icon-wrapper rounded-xl text-fuchsia-500"><GraduationCap size={20} /></div>
+                Aplikasi PdPC secara digital
+              </h2>
+              <p className="p-6 text-center text-sm text-slate-400 neu-glass rounded-2xl">Belum ada aplikasi PdPC. Aplikasi boleh ditambah melalui tab Admin.</p>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Error Displays */}
@@ -1731,6 +1751,7 @@ const AdminPanel = ({
   takwimSumber,
   renderSumberData,
   ringkasanKeberadaan,
+  renderPdpc,
   ikonAplikasi = {},
   setIkonAplikasi,
 }: {
@@ -1750,6 +1771,7 @@ const AdminPanel = ({
   takwimSumber?: SumberTakwim;
   renderSumberData?: (kataLaluan: string) => React.ReactNode;
   ringkasanKeberadaan?: React.ReactNode;
+  renderPdpc?: (kataLaluan: string) => React.ReactNode;
   ikonAplikasi?: PetaIkon;
   setIkonAplikasi?: (p: PetaIkon) => void;
 }) => {
@@ -1831,6 +1853,7 @@ const AdminPanel = ({
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-10">
         {/* Sumber Data & Statistik Guru / Murid */}
+        {renderPdpc?.(password)}
         {ringkasanKeberadaan && <div className="lg:col-span-2 min-w-0">{ringkasanKeberadaan}</div>}
         {renderSumberData?.(password)}
 
@@ -2728,6 +2751,8 @@ export default function App() {
     } catch { return ""; }
   });
   const [dataWA, setDataWA] = useState<DataKeberadaan | null>(null);
+  const [aplikasiPdpc, setAplikasiPdpc] = useState<AplikasiPdpc[]>([]);
+  useEffect(() => { ambilAplikasiPdpc().then((d) => d && setAplikasiPdpc(d)); }, []);
   const [tiadaBorang, setTiadaBorang] = useState<AbsentDetail[]>([]);
   const [takwimEvents, setTakwimEvents] = useState<TakwimEvent[]>([]);
   const hariCutiTakwim = useMemo(() => takwimEvents.filter((e) => e.type === "Cuti").map((e) => e.date), [takwimEvents]);
@@ -3457,6 +3482,7 @@ export default function App() {
                    takwimSumber={takwimSumber}
                    ikonAplikasi={ikonAplikasi}
                    setTakwimEvents={setTakwimEvents}
+                   aplikasiPdpc={aplikasiPdpc}
                  />
                )}
                {activeTab === "murid" && (
@@ -3502,6 +3528,7 @@ export default function App() {
                    takwimSumber={takwimSumber}
                    ikonAplikasi={ikonAplikasi}
                    setIkonAplikasi={setIkonAplikasi}
+                   renderPdpc={(kataLaluan: string) => <UrusAplikasiPdpc kataLaluan={kataLaluan} senarai={aplikasiPdpc} onBerubah={setAplikasiPdpc} />}
                    ringkasanKeberadaan={<RingkasanKeberadaan data={dataWA} jumlahGuru={attendance.total} hariCuti={hariCutiTakwim} />}
                    renderSumberData={(kataLaluan: string) => (
                      <SumberDataPanel

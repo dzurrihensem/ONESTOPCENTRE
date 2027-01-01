@@ -6,12 +6,15 @@ import { kunciAplikasi, type PetaIkon } from "./ikonAplikasi";
 type Aplikasi = { id: string; title: string; url: string; iconUrl?: string };
 
 export const AplikasiCarousel = ({
-  links, ikon, onOpenApp, gambar,
+  links, ikon, onOpenApp, gambar, tajuk = "Aplikasi Digital SSEMJ", IkonTajuk = LayoutGrid, warnaIkon = "text-violet-500",
 }: {
   links: Aplikasi[];
   ikon: PetaIkon;
   onOpenApp: (l: Aplikasi) => void;
   gambar: (url: string) => string;
+  tajuk?: string;
+  IkonTajuk?: React.ComponentType<{ size?: number }>;
+  warnaIkon?: string;
 }) => {
   const trek = useRef<HTMLDivElement>(null);
   const [boleh, setBoleh] = useState({ kiri: false, kanan: false });
@@ -37,10 +40,10 @@ export const AplikasiCarousel = ({
     <div className="space-y-4 min-w-0 w-full" style={{ contain: "inline-size" }}>
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-xl sm:text-2xl font-bold text-slate-800 flex items-center gap-3">
-          <div className="p-2 neu-icon-wrapper rounded-xl text-violet-500">
-            <LayoutGrid size={20} />
+          <div className={`p-2 neu-icon-wrapper rounded-xl ${warnaIkon}`}>
+            <IkonTajuk size={20} />
           </div>
-          Aplikasi Digital SSEMJ
+          {tajuk}
           <span className="text-xs font-bold text-violet-600 bg-violet-50 border border-violet-100 rounded-full px-2.5 py-0.5">{links.length}</span>
         </h2>
         <div className="flex items-center gap-2">
