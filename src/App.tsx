@@ -429,7 +429,15 @@ const IframeViewer = ({
     fetch(apiUrl(`/api/boleh-bingkai?url=${encodeURIComponent(url)}`))
       .then((r) => (r.ok && (r.headers.get("content-type") || "").includes("json") ? r.json() : { boleh: true }))
       .catch(() => ({ boleh: true }))
-      .then((d) => { if (!batal) setSemak(d); });
+      .then((d) => {
+        if (batal) return;
+        // laman menyekat paparan: cuba buka terus di tab baharu dan kembali ke S1STEN
+        if (d.boleh === false) {
+          const tab = window.open(url, "_blank");
+          if (tab) { tab.opener = null; onClose(); return; }
+        }
+        setSemak(d);
+      });
     return () => { batal = true; };
   }, [url]);
   // Esc untuk kembali
@@ -2828,6 +2836,27 @@ export default function App() {
   const toggleTheme = () => setIsDarkMode(!isDarkMode);
   const [showWargaSSEMJ, setShowWargaSSEMJ] = useState(false);
   const [activeApp, setActiveApp] = useState<WebLink | null>(null);
+  // Aplikasi yang menyekat paparan dalam laman lain (CSP frame-ancestors / X-Frame-Options) dibuka terus di tab baharu.
+  // Semakan dibuat lebih awal supaya keputusan dibuat serta-merta semasa diklik (pelayar hanya benarkan tab baharu semasa klik).
+  const [bolehBingkai, setBolehBingkai] = useState<Record<string, boolean>>({});
+  const semakBingkai = async (url: string): Promise<boolean> => {
+    try {
+      const r = await fetch(apiUrl(`/api/boleh-bingkai?url=${encodeURIComponent(url)}`));
+      const d = r.ok && (r.headers.get("content-type") || "").includes("json") ? await r.json() : { boleh: true };
+      return d.boleh !== false;
+    } catch { return true; }
+  };
+  const bukaAplikasi = async (link: WebLink) => {
+    const tahu = bolehBingkai[link.url];
+    if (tahu === false) { window.open(link.url, "_blank", "noopener"); return; }
+    if (tahu === true) { setActiveApp(link); return; }
+    // belum disemak: buka tab kosong dahulu (semasa klik), kemudian putuskan
+    const tab = window.open("", "_blank");
+    const boleh = await semakBingkai(link.url);
+    setBolehBingkai((m) => ({ ...m, [link.url]: boleh }));
+    if (boleh) { tab?.close(); setActiveApp(link); return; }
+    if (tab) { tab.opener = null; tab.location.href = link.url; } else window.open(link.url, "_blank", "noopener");
+  };
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // State
@@ -3258,6 +3287,15 @@ export default function App() {
     fetchUserLinks();
   }, []);
 
+  // semak semua aplikasi (Digital SSEMJ & PdPC) sebaik sahaja senarai dimuatkan
+  useEffect(() => {
+    const urls = [...links.map((l) => l.url), ...aplikasiPdpc.map((a) => a.url)].filter((u) => u && bolehBingkai[u] === undefined);
+    if (!urls.length) return;
+    // setiap keputusan disimpan sebaik sahaja diterima (tidak dibatalkan bila senarai dimuat semula)
+    [...new Set(urls)].forEach((u) => semakBingkai(u).then((boleh) => setBolehBingkai((m) => ({ ...m, [u]: boleh }))));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [links, aplikasiPdpc]);
+
   const [showAbsentModal, setShowAbsentModal] = useState(false);
 
   const navItems = [
@@ -3474,7 +3512,7 @@ export default function App() {
                    announcements={announcements}
                    stats={stats}
                    attendance={attendance}
-                   onOpenApp={(link) => setActiveApp(link)}
+                   onOpenApp={bukaAplikasi}
                    teachersError={teachersError}
                    onOpenWarga={() => setShowWargaSSEMJ(true)}
                    takwimEvents={takwimEvents}
