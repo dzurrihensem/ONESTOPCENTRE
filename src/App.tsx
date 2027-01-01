@@ -3584,6 +3584,12 @@ export default function App() {
                )}
              </motion.div>
            </AnimatePresence>
+
+           {/* Footer hakmilik */}
+           <footer className="mt-12 pt-6 pb-20 sm:pb-6 border-t border-slate-200/70 text-center">
+             <p className="text-xs font-semibold text-slate-500">Copyright © Dzurri 2025</p>
+             <p className="text-[10px] text-slate-400 mt-0.5">S1STEN · SSeMJ 1 Stop Centre · Hak cipta terpelihara</p>
+           </footer>
         </main>
       </div>
 
