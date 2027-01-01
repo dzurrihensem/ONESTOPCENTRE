@@ -6,6 +6,7 @@ var json = (d, maxAge = 3600) => new Response(JSON.stringify(d), {
   headers: { ...CORS, "content-type": "application/json", "cache-control": `public, max-age=${maxAge}` }
 });
 var DOMAIN_KAMI = [/\.netlify\.app$/, /\.vercel\.app$/];
+var HOS_S1STEN = ["onestopcentre.vercel.app", "sistendz.netlify.app"];
 var boleh_bingkai_default = async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   const asal = new URL(req.url).searchParams.get("url") || "";
@@ -32,12 +33,12 @@ var boleh_bingkai_default = async (req) => {
       const padan = sumber.some((s) => {
         const h2 = s.replace(/^https?:\/\//, "").replace(/\/.*$/, "");
         if (h2.startsWith("*.")) return DOMAIN_KAMI.some((re) => re.test(h2.slice(1))) || h2 === "*.netlify.app";
-        return /sistendz\.netlify\.app$/.test(h2);
+        return HOS_S1STEN.includes(h2);
       });
-      return json(padan ? { boleh: true } : { boleh: false, sebab: "Laman ini tidak membenarkan dipaparkan dalam aplikasi lain (CSP)." });
+      return json(padan ? { boleh: true } : { boleh: false, sebab: "Laman ini tidak membenarkan dipaparkan dalam aplikasi lain (CSP).", frameAncestors: fa });
     }
     if (xfo.includes("deny") || xfo.includes("sameorigin")) {
-      return json({ boleh: false, sebab: "Laman ini tidak membenarkan dipaparkan dalam aplikasi lain (X-Frame-Options)." });
+      return json({ boleh: false, sebab: "Laman ini tidak membenarkan dipaparkan dalam aplikasi lain (X-Frame-Options).", xFrameOptions: xfo });
     }
     return json({ boleh: true });
   } catch {

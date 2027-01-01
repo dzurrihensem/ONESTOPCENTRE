@@ -9,6 +9,8 @@ const json = (d: unknown, maxAge = 3600) =>
   });
 
 const DOMAIN_KAMI = [/\.netlify\.app$/, /\.vercel\.app$/];
+// alamat S1STEN (laman rasmi & salinan lama)
+const HOS_S1STEN = ["onestopcentre.vercel.app", "sistendz.netlify.app"];
 
 export default async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
@@ -32,12 +34,12 @@ export default async (req: Request) => {
       const padan = sumber.some((s) => {
         const h = s.replace(/^https?:\/\//, "").replace(/\/.*$/, "");
         if (h.startsWith("*.")) return DOMAIN_KAMI.some((re) => re.test(h.slice(1))) || h === "*.netlify.app";
-        return /sistendz\.netlify\.app$/.test(h);
+        return HOS_S1STEN.includes(h);
       });
-      return json(padan ? { boleh: true } : { boleh: false, sebab: "Laman ini tidak membenarkan dipaparkan dalam aplikasi lain (CSP)." });
+      return json(padan ? { boleh: true } : { boleh: false, sebab: "Laman ini tidak membenarkan dipaparkan dalam aplikasi lain (CSP).", frameAncestors: fa });
     }
     if (xfo.includes("deny") || xfo.includes("sameorigin")) {
-      return json({ boleh: false, sebab: "Laman ini tidak membenarkan dipaparkan dalam aplikasi lain (X-Frame-Options)." });
+      return json({ boleh: false, sebab: "Laman ini tidak membenarkan dipaparkan dalam aplikasi lain (X-Frame-Options).", xFrameOptions: xfo });
     }
     return json({ boleh: true });
   } catch {
