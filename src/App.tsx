@@ -11,6 +11,7 @@ import { PesananTerkini, ChatTerapung } from "./ChatPesanan";
 import { KeberadaanWhatsApp, ambilKeberadaanWA, keTiadaHadir } from "./KeberadaanWhatsApp";
 import { RingkasanKeberadaan } from "./RingkasanKeberadaan";
 import { UrusAplikasiPdpc, ambilAplikasiPdpc, type AplikasiPdpc } from "./AplikasiPdpc";
+import { TutorialTab, UrusTutorial } from "./Tutorial";
 import { rekodPadaTarikh, type DataKeberadaan } from "./keberadaanWA";
 import { UrusIkonAplikasi } from "./UrusIkonAplikasi";
 import { ambilIkon, ikonSimpanan, type PetaIkon } from "./ikonAplikasi";
@@ -74,6 +75,7 @@ import {
   ChevronDown,
   LayoutGrid,
   List as IkonSenarai,
+  PlayCircle,
 } from "lucide-react";
 
 // --- Helpers ---
@@ -1760,6 +1762,7 @@ const AdminPanel = ({
   renderSumberData,
   ringkasanKeberadaan,
   renderPdpc,
+  renderTutorial,
   ikonAplikasi = {},
   setIkonAplikasi,
 }: {
@@ -1780,6 +1783,7 @@ const AdminPanel = ({
   renderSumberData?: (kataLaluan: string) => React.ReactNode;
   ringkasanKeberadaan?: React.ReactNode;
   renderPdpc?: (kataLaluan: string) => React.ReactNode;
+  renderTutorial?: (kataLaluan: string) => React.ReactNode;
   ikonAplikasi?: PetaIkon;
   setIkonAplikasi?: (p: PetaIkon) => void;
 }) => {
@@ -1862,6 +1866,7 @@ const AdminPanel = ({
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-10">
         {/* Sumber Data & Statistik Guru / Murid */}
         {renderPdpc?.(password)}
+        {renderTutorial?.(password)}
         {ringkasanKeberadaan && <div className="lg:col-span-2 min-w-0">{ringkasanKeberadaan}</div>}
         {renderSumberData?.(password)}
 
@@ -3303,6 +3308,7 @@ export default function App() {
     { id: "murid", label: "Murid", icon: Users },
     { id: "pautan", label: "Senarai Pautan", icon: Link },
     { id: "keberadaan", label: "Borang Keberadaan", icon: ClipboardList },
+    { id: "tutorial", label: "Tutorial", icon: PlayCircle },
     // { id: "panitia", label: "Pengurusan Panitia", icon: FolderOpen },
     { id: "admin", label: "Admin", icon: Settings },
   ];
@@ -3548,6 +3554,7 @@ export default function App() {
                    <KeberadaanForm teachers={teachersList} attendance={attendance} />
                  </div>
                )}
+               {activeTab === "tutorial" && <TutorialTab />}
                {activeTab === "admin" && (
                  <AdminPanel
                    links={links}
@@ -3567,6 +3574,7 @@ export default function App() {
                    ikonAplikasi={ikonAplikasi}
                    setIkonAplikasi={setIkonAplikasi}
                    renderPdpc={(kataLaluan: string) => <UrusAplikasiPdpc kataLaluan={kataLaluan} senarai={aplikasiPdpc} onBerubah={setAplikasiPdpc} />}
+                   renderTutorial={(kataLaluan: string) => <UrusTutorial kataLaluan={kataLaluan} cadanganAplikasi={[...links.map((l) => l.title), ...aplikasiPdpc.map((a) => a.nama)]} />}
                    ringkasanKeberadaan={<RingkasanKeberadaan data={dataWA} jumlahGuru={attendance.total} hariCuti={hariCutiTakwim} />}
                    renderSumberData={(kataLaluan: string) => (
                      <SumberDataPanel
