@@ -1,5 +1,6 @@
 // Bina fungsi Vercel (api/*.mjs) daripada fungsi Netlify (netlify/functions/*.mts).
 // Jalankan selepas mengubah kod pelayan:  node scripts/bina-api.mjs
+// NOTA: pelan Vercel Hobby hadkan 12 fungsi. pindah.mts (migrasi sekali sahaja) tidak dibina lagi.
 import { build } from "esbuild";
 import { rmSync, mkdirSync } from "node:fs";
 import path from "node:path";
@@ -17,7 +18,6 @@ const SENARAI = [
   ["pesanan", "api/pesanan.mjs"],
   ["sumber-data", "api/sumber-data.mjs"],
   ["takwim", "api/takwim.mjs"],
-  ["pindah", "api/pindah.mjs"],
   ["pdpc", "api/pdpc.mjs"],
   ["tutorial", "api/tutorial.mjs"],
 ];
